@@ -81,6 +81,10 @@ public class ModItems {
         return Registry.register(Registries.ITEM, SupernaturalMod.id(name), item);
     }
 
+    public static void addToTab(Item item) {
+        TAB.add(item);
+    }
+
     public static void register() {
     }
 }

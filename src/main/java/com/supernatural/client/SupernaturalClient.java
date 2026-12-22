@@ -12,6 +12,7 @@ public class SupernaturalClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         EntityRendererRegistry.register(ModEntities.GHOST, GhostRenderer::new);
+        GunClient.init();
         Block[] cutout = {
                 ModBlocks.SALT_CRYSTAL, ModBlocks.SALT_LINE, ModBlocks.DEVILS_TRAP,
                 ModBlocks.TOMBSTONE_NORMAL, ModBlocks.TOMBSTONE_OLD, ModBlocks.TOMBSTONE_CURSED,
