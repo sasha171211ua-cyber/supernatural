@@ -1,5 +1,6 @@
 package com.supernatural.client;
 
+import com.supernatural.client.gun.GunFirstPerson;
 import com.supernatural.gun.GunItem;
 import com.supernatural.gun.GunNetworking;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -15,6 +16,8 @@ public final class GunClient {
     }
 
     public static void init() {
+        GunFirstPerson.init();
+
         KeyBinding reload = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.supernatural.reload", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, "category.supernatural"));
 
@@ -29,6 +32,7 @@ public final class GunClient {
         ClientPlayNetworking.registerGlobalReceiver(GunNetworking.RecoilPayload.ID, (payload, context) -> {
             var p = context.client().player;
             if (p != null) p.setPitch(p.getPitch() - payload.kick());
+            GunFirstPerson.onShot();
         });
     }
 }

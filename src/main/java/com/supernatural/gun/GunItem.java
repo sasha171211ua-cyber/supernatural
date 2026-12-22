@@ -54,6 +54,10 @@ public class GunItem extends Item {
         return s.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT).copyNbt().getLong("ReloadEnd");
     }
 
+    public static boolean isReloading(ItemStack s) {
+        return getReloadEnd(s) > 0;
+    }
+
     private static void setReloadEnd(ItemStack s, long t) {
         s.apply(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT, c -> c.apply(nbt -> nbt.putLong("ReloadEnd", t)));
     }
