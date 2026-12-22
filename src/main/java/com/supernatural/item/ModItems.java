@@ -3,8 +3,11 @@ package com.supernatural.item;
 import com.supernatural.SupernaturalMod;
 import com.supernatural.block.ModBlocks;
 import com.supernatural.entity.ModEntities;
+import com.supernatural.ghost.GhostType;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.minecraft.block.Block;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.NbtComponent;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemGroup;
@@ -13,13 +16,16 @@ import net.minecraft.item.Items;
 import net.minecraft.item.SpawnEggItem;
 import net.minecraft.item.SwordItem;
 import net.minecraft.item.ToolMaterials;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.text.Text;
 import net.minecraft.util.Rarity;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 public class ModItems {
     private static final List<Item> TAB = new ArrayList<>();
@@ -63,6 +69,39 @@ public class ModItems {
 
     public static final Item GHOST_SPAWN_EGG = reg("ghost_spawn_egg",
             new SpawnEggItem(ModEntities.GHOST, 0xCFE8FF, 0x223344, new Item.Settings()));
+
+    /** Окреме яйце для кожного виду; GHOST_SPAWN_EGG лишається випадковим. */
+    public static final Map<GhostType, SpawnEggItem> GHOST_EGGS = ghostEggs();
+
+    private static Map<GhostType, SpawnEggItem> ghostEggs() {
+        Map<GhostType, SpawnEggItem> eggs = new EnumMap<>(GhostType.class);
+        for (GhostType t : GhostType.values()) {
+            NbtCompound data = new NbtCompound();
+            data.putString("id", "supernatural:ghost");
+            data.putInt("GhostType", t.ordinal());
+            int spots = switch (t) {
+                case NORMAL -> 0x5E7F8C;
+                case EVIL -> 0xFF6A1A;
+                case STRONG -> 0x2F4668;
+                case ANCIENT -> 0x3FC7B4;
+                case CURSED -> 0x6B3FA0;
+                case PEACEFUL -> 0xFFE9A8;
+            };
+            int base = switch (t) {
+                case NORMAL -> 0xBFCBD1;
+                case EVIL -> 0x3A2622;
+                case STRONG -> 0x8C97A6;
+                case ANCIENT -> 0x4A4032;
+                case CURSED -> 0x1D1826;
+                case PEACEFUL -> 0xEDF3F5;
+            };
+            SpawnEggItem egg = new SpawnEggItem(ModEntities.GHOST, base, spots,
+                    new Item.Settings().component(DataComponentTypes.ENTITY_DATA, NbtComponent.of(data)));
+            reg("ghost_spawn_egg_" + t.id, egg);
+            eggs.put(t, egg);
+        }
+        return eggs;
+    }
 
     public static final ItemGroup GROUP = Registry.register(Registries.ITEM_GROUP, SupernaturalMod.id("main"),
             FabricItemGroup.builder()

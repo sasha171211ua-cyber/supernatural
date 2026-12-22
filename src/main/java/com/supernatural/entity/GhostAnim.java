@@ -2,7 +2,7 @@ package com.supernatural.entity;
 
 /** Стан анімації привида на клієнті: плавні переходи між позами й короткі разові рухи. Без класів гри. */
 public final class GhostAnim {
-    public enum State { IDLE, CHASE, RETREAT, WINDUP, DASH, BLOW, APPEAR, DYING }
+    public enum State { IDLE, CHASE, RETREAT, WINDUP, DASH, BLOW, APPEAR, DYING, HIDDEN }
 
     public static final int SLASH = 10, TELEPORT = 10, EXHALE = 10, HURT = 8, APPEAR_TICKS = 25, BLOW_TICKS = 30, DYING_TICKS = 80;
     private static final State[] STATES = State.values();

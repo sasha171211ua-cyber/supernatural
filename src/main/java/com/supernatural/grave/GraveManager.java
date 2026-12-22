@@ -45,6 +45,7 @@ import java.util.UUID;
 public final class GraveManager {
     private static final PersistentState.Type<GraveData> TYPE =
             new PersistentState.Type<>(GraveData::new, GraveData::fromNbt, null);
+    private static final double SPAWN_RADIUS = 20; // на такій відстані від останків з'являється привид
     private static final Map<RegistryKey<World>, Set<Long>> LOADED = new HashMap<>();
 
     private GraveManager() {
@@ -132,7 +133,7 @@ public final class GraveManager {
                 double dx = p.getX() - pos.getX();
                 double dy = p.getY() - pos.getY();
                 double dz = p.getZ() - pos.getZ();
-                if (dx * dx + dy * dy + dz * dz < 40.0 * 40.0) { near = true; break; }
+                if (dx * dx + dy * dy + dz * dz < SPAWN_RADIUS * SPAWN_RADIUS) { near = true; break; }
             }
             if (!near) continue;
             if (g == null) g = data.getOrCreate(key);

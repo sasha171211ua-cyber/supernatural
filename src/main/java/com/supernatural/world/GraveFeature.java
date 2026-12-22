@@ -2,6 +2,7 @@ package com.supernatural.world;
 
 import com.supernatural.SupernaturalMod;
 import com.supernatural.block.ModBlocks;
+import com.supernatural.block.RemainsBlock;
 import com.supernatural.ghost.GhostType;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -14,6 +15,7 @@ import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.random.Random;
 import net.minecraft.world.StructureWorldAccess;
 import net.minecraft.world.biome.Biome;
+import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.gen.feature.DefaultFeatureConfig;
 import net.minecraft.world.gen.feature.Feature;
 import net.minecraft.world.gen.feature.util.FeatureContext;
@@ -31,6 +33,23 @@ public class GraveFeature extends Feature<DefaultFeatureConfig> {
     private static final TagKey<Biome> SANDY = TagKey.of(RegistryKeys.BIOME, SupernaturalMod.id("grave_sandy"));
     private static final TagKey<Biome> SNOWY = TagKey.of(RegistryKeys.BIOME, SupernaturalMod.id("grave_snowy"));
     private static final TagKey<Biome> DEEP = TagKey.of(RegistryKeys.BIOME, SupernaturalMod.id("grave_deep"));
+
+    // Сітка могил: на кожну ділянку 5×5 чанків одна, і між сусідніми завжди щонайменше 2 порожні чанки
+    private static final int SPACING = 5, SEPARATION = 3;
+
+    /** Чи обрано цей чанк для могили. Залежить лише від зерна світу й координат. */
+    public static boolean isGraveChunk(long seed, int cx, int cz) {
+        int gx = Math.floorDiv(cx, SPACING), gz = Math.floorDiv(cz, SPACING);
+        Random r = Random.create(seed + gx * 341873128712L + gz * 132897987541L + 30805771L);
+        return cx == gx * SPACING + r.nextInt(SPACING - SEPARATION + 1) && cz == gz * SPACING + r.nextInt(SPACING - SEPARATION + 1);
+    }
+
+    private static boolean hasGrave(StructureWorldAccess w, BlockPos o) {
+        for (ChunkSection s : w.getChunk(o).getSectionArray()) {
+            if (s != null && !s.isEmpty() && s.hasAny(st -> st.getBlock() instanceof RemainsBlock)) return true;
+        }
+        return false;
+    }
 
     public GraveFeature() {
         super(DefaultFeatureConfig.CODEC);
@@ -72,6 +91,8 @@ public class GraveFeature extends Feature<DefaultFeatureConfig> {
         StructureWorldAccess w = ctx.getWorld();
         BlockPos o = ctx.getOrigin(); // повітря над підлогою печери
         Random r = ctx.getRandom();
+
+        if (!isGraveChunk(w.getSeed(), o.getX() >> 4, o.getZ() >> 4) || hasGrave(w, o)) return false;
 
         // навколо надгробка має бути повітря: його клітинка, 4 сусіди й 2 блоки вгору
         if (!w.getBlockState(o).isAir()) return false;

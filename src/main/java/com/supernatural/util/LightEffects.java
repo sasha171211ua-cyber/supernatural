@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +33,7 @@ import java.util.regex.Pattern;
  * Самі блоки у світі не змінюються: гравцям лише показується «згаслий» вигляд, тому нічого не може зникнути чи зламатися.
  */
 public final class LightEffects {
-    private static final int RADIUS = 12, RADIUS_Y = 6, MAX_LIGHTS = 32;
+    private static final int RADIUS = 12, RADIUS_Y = 6, MAX_LIGHTS = 48;
     private static final double VIEW = 80;
     private static final Pattern LAMP = Pattern.compile(
             "torch|lantern|lamp|candle|glowstone|shroomlight|froglight|end_rod|bulb|campfire|chandelier|sconce|brazier|.+_light$");
@@ -76,27 +77,55 @@ public final class LightEffects {
         }
     }
 
-    /** Один спалах: більша частина ламп разом гасне на мить. */
-    public static void flicker(ServerWorld sw, Set<BlockPos> lights, GhostType t) {
-        if (lights.isEmpty()) return;
-        List<BlockPos> l = new ArrayList<>(lights);
-        Collections.shuffle(l, new java.util.Random());
-        int n = Math.min(MAX_LIGHTS, Math.max(1, Math.round(l.size() * (0.5f + sw.random.nextFloat() * 0.5f))));
-        boolean strong = t == GhostType.STRONG || t == GhostType.ANCIENT || t == GhostType.CURSED;
-        int duration = strong && sw.random.nextInt(5) == 0 ? 14 + sw.random.nextInt(12) : 4 + sw.random.nextInt(5);
-        for (int i = 0; i < Math.min(n, l.size()); i++) blink(sw, l.get(i), duration);
+    /** Оновлює перелік ламп бою: нові отримують свій випадковий початок, зниклі прибираються. */
+    public static void track(ServerWorld sw, BlockPos ghost, BlockPos player, Map<BlockPos, Long> lamps) {
+        Set<BlockPos> near = new HashSet<>();
+        scan(sw, ghost, near);
+        scan(sw, player, near);
+        lamps.keySet().retainAll(near);
+        List<BlockPos> fresh = new ArrayList<>(near);
+        fresh.removeAll(lamps.keySet());
+        Collections.shuffle(fresh, new java.util.Random());
+        for (BlockPos p : fresh) {
+            if (lamps.size() >= MAX_LIGHTS) break;
+            lamps.put(p, sw.getTime() + sw.random.nextInt(pause(p)));
+        }
     }
 
-    /** Короткий «імпульс» біля привида. strong = довге гасіння. */
+    /** Середня пауза між спалахами цієї лампи в тіках. Залежить від місця: одні лампи нервові, інші майже спокійні. */
+    private static int pause(BlockPos p) {
+        long h = p.asLong() * 0x9E3779B97F4A7C15L;
+        int kind = (int) (h >>> 60), own = (int) (h >>> 50 & 15);
+        if (kind < 5) return 12 + own / 2;   // часто: 0.6–1 с
+        if (kind < 11) return 32 + own * 2;  // звичайно: 1.6–3 с
+        return 80 + own * 5;                 // зрідка: 4–8 с
+    }
+
+    /** Щотіку під час бою: кожна лампа гасне у власному ритмі, незалежно від інших. */
+    public static void flicker(ServerWorld sw, Map<BlockPos, Long> lamps, GhostType t) {
+        long now = sw.getTime();
+        boolean strong = t == GhostType.STRONG || t == GhostType.ANCIENT || t == GhostType.CURSED;
+        for (Map.Entry<BlockPos, Long> e : lamps.entrySet()) {
+            if (now < e.getValue()) continue;
+            int off = strong && sw.random.nextInt(8) == 0 ? 14 + sw.random.nextInt(12) : 2 + sw.random.nextInt(6);
+            blink(sw, e.getKey(), off);
+            float pause = pause(e.getKey()) * (0.6f + 0.08f * t.flickerMaxSec) * (0.5f + sw.random.nextFloat());
+            if (sw.random.nextInt(4) == 0) pause = 3 + sw.random.nextInt(4); // подвійний спалах
+            e.setValue(now + off + Math.max(3, Math.round(pause)));
+        }
+    }
+
+    /** Короткий «імпульс» біля привида: блимне одна лампа. strong = гаснуть усі, а повертаються вроздріб. */
     public static void run(ServerWorld sw, GhostEntity g, GhostType t, boolean strong) {
         if (!t.hostile()) return;
         List<BlockPos> found = new ArrayList<>();
         scan(sw, g.getBlockPos(), found);
         Collections.shuffle(found, new java.util.Random());
-        int count = strong ? MAX_LIGHTS : 1 + sw.random.nextInt(3);
-        for (int i = 0; i < Math.min(count, found.size()); i++) blink(sw, found.get(i), strong ? 50 : 6);
+        int count = strong ? MAX_LIGHTS : 1;
+        for (int i = 0; i < Math.min(count, found.size()); i++) {
+            blink(sw, found.get(i), strong ? 30 + sw.random.nextInt(40) : 3 + sw.random.nextInt(6));
+        }
     }
-
     private static void blink(ServerWorld sw, BlockPos p, int duration) {
         Map<Long, Long> dark = DARK.computeIfAbsent(sw.getRegistryKey(), k -> new HashMap<>());
         if (dark.containsKey(p.asLong()) || !sw.isChunkLoaded(p)) return;

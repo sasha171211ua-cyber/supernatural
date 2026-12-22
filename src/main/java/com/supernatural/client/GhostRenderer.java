@@ -47,7 +47,7 @@ public class GhostRenderer extends MobEntityRenderer<GhostEntity, GhostModel> {
 
     @Override
     protected RenderLayer getRenderLayer(GhostEntity entity, boolean showBody, boolean translucent, boolean showOutline) {
-        if (showOutline) return super.getRenderLayer(entity, showBody, translucent, showOutline);
+        if (!showBody || showOutline) return super.getRenderLayer(entity, showBody, translucent, showOutline);
         return RenderLayer.getEntityTranslucent(getTexture(entity));
     }
 }

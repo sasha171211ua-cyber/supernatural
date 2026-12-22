@@ -41,9 +41,7 @@ import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -75,11 +73,25 @@ public class GhostEntity extends HostileEntity {
     private int abilityUses;
     private int dashBack;
     private int dashTicks;
+    // усі ворожі, крім Злого (у нього ривок — основна здібність), теж кидаються, але рідше
+    private static final int EXTRA_DASHES = 3;
+    private int extraDashes;
+    private int extraDashCd = 100;
+    // біля своєї могили привид сильніший
+    private static final double GRAVE_POWER = 1.25, GRAVE_RANGE = 5;
+    // відступ: світний слід 4–5 с, потім 1–3 с привида не видно
+    private int trailTicks = 90;
+    // погоня без успіху: гравець далеко або його не видно, і відстань не меншає
+    private static final double LOST_RANGE = 60;
+    private static final int LOST_FAR = 100, LOST_UNSEEN = 300;
+    private int farTicks;
+    private int unseenTicks;
+    private double lastDist;
     private int clonePlan = 2;
     private int clonesUsed;
     private int cloneCd = 60;
     private UUID ownerId;
-    private final Set<BlockPos> lights = new HashSet<>();
+    private final Map<BlockPos, Long> lights = new HashMap<>(); // лампа → коли блимне наступного разу
     private int lightScanAge = -100;
     private static final int BLOW_CHARGE = 30, BLOW_COOLDOWN = 100;
     private int blowCharge;
@@ -166,10 +178,14 @@ public class GhostEntity extends HostileEntity {
         abilityCd = 25 + random.nextInt(20);
         dashBack = 0;
         dashTicks = 0;
+        extraDashes = 0;
+        extraDashCd = 60 + random.nextInt(60);
+        farTicks = 0;
+        unseenTicks = 0;
+        lastDist = Double.MAX_VALUE;
         clonesUsed = 0;
         clonePlan = 1 + random.nextInt(3); // 1–3
         cloneCd = 60 + random.nextInt(60);
-        flickerCd = Math.min(flickerCd, 10);
     }
 
     @Nullable
@@ -240,9 +256,16 @@ public class GhostEntity extends HostileEntity {
     }
 
     // ---------- звуки / налаштування ----------
+    @Nullable
     @Override
     protected SoundEvent getAmbientSound() {
-        return SoundEvents.ENTITY_VEX_AMBIENT;
+        return mode == Mode.WAIT ? null : SoundEvents.ENTITY_VEX_AMBIENT;
+    }
+
+    /** Після відступу привид на 1–3 с зникає повністю. */
+    @Override
+    public boolean isInvisible() {
+        return super.isInvisible() || dataTracker.get(ANIM) == GhostAnim.State.HIDDEN.ordinal();
     }
 
     @Override
@@ -363,15 +386,17 @@ public class GhostEntity extends HostileEntity {
     private void countHit(ServerWorld sw, GhostType t, ServerPlayerEntity p) {
         hits++;
         // короткий бій: здібності встигають спрацювати щонайменше ABILITIES_MIN разів до відступу
-        if (abilityUses < ABILITIES_MIN * (hits + 1) / t.hitsToRetreat) abilityCd = Math.min(abilityCd, 4);
+        int need = (int) Math.round(t.hitsToRetreat * power());
+        if (abilityUses < ABILITIES_MIN * (hits + 1) / need) abilityCd = Math.min(abilityCd, 4);
         if (t == GhostType.ANCIENT && clonesUsed == 0 && hits >= 3) cloneCd = 0;
         takeKnockback(0.15, p.getX() - getX(), p.getZ() - getZ());
-        setHealth(Math.max(1.0f, getMaxHealth() * (1.0f - hits / (float) t.hitsToRetreat)));
+        setHealth(Math.max(1.0f, getMaxHealth() * (1.0f - hits / (float) need)));
         sw.sendEntityStatus(this, STATUS_HURT);
         playSound(SoundEvents.ENTITY_VEX_HURT, 1.0f, 0.8f);
-        if (hits >= t.hitsToRetreat) {
+        if (hits >= need) {
             mode = Mode.RETREAT;
             modeTimer = 0;
+            trailTicks = 80 + random.nextInt(21);
             lastHomeDist = Double.MAX_VALUE;
             stuckCount = 0;
             setAttacking(false);
@@ -416,7 +441,8 @@ public class GhostEntity extends HostileEntity {
     private GhostAnim.State animState() {
         if (mode == Mode.DYING) return GhostAnim.State.DYING;
         if (appearTicks > 0) return GhostAnim.State.APPEAR;
-        if (mode == Mode.RETREAT || mode == Mode.WAIT) return GhostAnim.State.RETREAT;
+        if (mode == Mode.WAIT) return GhostAnim.State.HIDDEN;
+        if (mode == Mode.RETREAT) return GhostAnim.State.RETREAT;
         if (mode != Mode.CHASE) return GhostAnim.State.IDLE;
         if (blowCharge > 0) return GhostAnim.State.BLOW;
         if (dashBack > 0) return GhostAnim.State.WINDUP;
@@ -456,13 +482,15 @@ public class GhostEntity extends HostileEntity {
         if (hasGrave && age % 20 == 0) GraveManager.touch(sw, graveKey, getUuid());
 
         checkTargetDeath(sw);
-        ambient(sw, t);
-        if (mode != Mode.DYING && t.hostile() && --flickerCd <= 0) lights(sw, t);
+        if (mode != Mode.WAIT) ambient(sw, t);
+        if (mode != Mode.DYING && t.hostile()) lights(sw, t);
         switch (mode) {
             case IDLE -> idle(sw, t);
             case CHASE -> chase(sw, t);
-            case RETREAT -> goHome(sw, 0.5, true);
-            case RETURN -> goHome(sw, 0.3, false);
+            case RETREAT -> retreat(sw);
+            case RETURN -> {
+                if (flyHome(0.3)) mode = Mode.IDLE;
+            }
             case WAIT -> {
                 noClip = true;
                 setVelocity(Vec3d.ZERO);
@@ -472,24 +500,23 @@ public class GhostEntity extends HostileEntity {
         }
     }
 
-    /** Лампи навколо привида й гравця мерехтять увесь бій (і під час відступу), аж до перемоги. */
+    /** Лампи навколо привида й гравця мерехтять увесь бій (і під час відступу), кожна у власному ритмі, аж до перемоги. */
     private void lights(ServerWorld sw, GhostType t) {
         ServerPlayerEntity p = mode == Mode.IDLE || mode == Mode.RETURN ? null : targetPlayer(sw);
-        if (p == null) { // спокійний привид: зрідка блимне кілька ламп
-            flickerCd = 20 * (t.flickerMinSec + random.nextInt(t.flickerMaxSec - t.flickerMinSec + 1));
+        if (p == null) { // спокійний привид: зрідка блимне одна лампа
+            lights.clear();
+            lightScanAge = -100;
+            if (--flickerCd > 0) return;
+            flickerCd = 10 * (t.flickerMinSec + random.nextInt(t.flickerMaxSec - t.flickerMinSec + 1));
             if (sw.getClosestPlayer(this, 48.0) != null) LightEffects.run(sw, this, t, false);
             return;
         }
         if (age - lightScanAge >= 40) {
             lightScanAge = age;
-            lights.clear();
-            LightEffects.scan(sw, getBlockPos(), lights);
-            LightEffects.scan(sw, p.getBlockPos(), lights);
+            LightEffects.track(sw, getBlockPos(), p.getBlockPos(), lights);
         }
         LightEffects.flicker(sw, lights, t);
-        flickerCd = 12 + random.nextInt(5 + 3 * t.flickerMaxSec);
     }
-
     private void ambient(ServerWorld sw, GhostType t) {
         if (age % 6 != 0) return;
         ParticleEffect p = switch (t) {
@@ -554,13 +581,39 @@ public class GhostEntity extends HostileEntity {
             mode = Mode.RETURN;
             return;
         }
-        double dist = distanceToTarget(p);
-        if (dist > 90 && age % 40 == 0) catchUp(sw, p, p.getPos().subtract(getPos())); // без підвантаження чанків
-
-        pursue(p, t.speed);
+        if (lostTrack(p)) { // гравець утік: привид вертається до могили й чекає там
+            spared.put(targetId, true);
+            targetId = null;
+            hits = 0;
+            setHealth(getMaxHealth());
+            setAttacking(false);
+            mode = Mode.RETURN;
+            return;
+        }
+        double power = power();
+        pursue(p, t.speed * power);
         if (t == GhostType.ANCIENT && blowSalt(sw, p)) return;
-        tryHit(sw, t, p, (float) t.damage);
+        tryHit(sw, t, p, (float) (t.damage * power));
         abilities(sw, t, p);
+    }
+
+    /** Гравець далі 60 блоків 5 с або 15 с поза видимістю, і привид до нього не наближається. */
+    private boolean lostTrack(ServerPlayerEntity p) {
+        double dist = distanceToTarget(p);
+        boolean closing = dist < lastDist - 0.02;
+        lastDist = dist;
+        if (dist <= LOST_RANGE) farTicks = 0;
+        else if (!closing) farTicks++;
+        if (canSee(p)) unseenTicks = 0;
+        else if (!closing) unseenTicks++;
+        return farTicks >= LOST_FAR || unseenTicks >= LOST_UNSEEN;
+    }
+
+    /** До 5 блоків від своєї могили (надгробка чи останків) усі показники на чверть вищі. */
+    private double power() {
+        if (!hasGrave) return 1;
+        double d = Math.min(getPos().distanceTo(Vec3d.ofCenter(homePos)), getPos().distanceTo(Vec3d.ofCenter(restPos)));
+        return d <= GRAVE_RANGE ? GRAVE_POWER : 1;
     }
 
     private double distanceToTarget(ServerPlayerEntity p) {
@@ -602,7 +655,7 @@ public class GhostEntity extends HostileEntity {
         if (SaltBarrier.between(sw, getPos(), p.getPos()) != null) return; // сіль захищає і від удару
         p.damage(sw.getDamageSources().mobAttack(this), damage);
         swingHand(Hand.MAIN_HAND);
-        attackCd = t.attackCooldown;
+        attackCd = illusion ? t.attackCooldown : (int) Math.round(t.attackCooldown / power());
     }
 
     // ---------- Давній здуває сіль ----------
@@ -666,19 +719,6 @@ public class GhostEntity extends HostileEntity {
         setBodyYaw(yaw);
     }
 
-    private void catchUp(ServerWorld sw, ServerPlayerEntity p, Vec3d d) {
-        Vec3d dir = new Vec3d(-d.x, 0, -d.z).normalize(); // від гравця в бік привида
-        for (int i = 0; i < 6; i++) {
-            double r = 40 + random.nextInt(12);
-            Vec3d c = p.getPos().add(dir.multiply(r)).add((random.nextDouble() - 0.5) * 10, 0, (random.nextDouble() - 0.5) * 10);
-            BlockPos bp = BlockPos.ofFloored(c.x, p.getY() + 2, c.z);
-            if (!sw.isChunkLoaded(bp)) continue;
-            if (!safe(sw, bp)) continue;
-            refreshPositionAndAngles(c.x, bp.getY(), c.z, getYaw(), 0);
-            return;
-        }
-    }
-
     /** Місце для появи: спершу лише вільне, а якщо тісно — можна й у стіні (привид з неї вийде), але не на солі. */
     private boolean canAppear(ServerWorld sw, BlockPos bp, boolean insideBlocks) {
         if (!insideBlocks) return safe(sw, bp);
@@ -692,31 +732,32 @@ public class GhostEntity extends HostileEntity {
                 && !SaltBarrier.columnHasSalt(sw, bp.getX(), bp.getY(), bp.getZ());
     }
 
-    private void goHome(ServerWorld sw, double speed, boolean glow) {
+    /** Слід до могили: 4–5 с привид світиться крізь стіни, тоді зникає повністю на 1–3 с. */
+    private void retreat(ServerWorld sw) {
+        flyHome(0.5);
+        modeTimer++;
+        if (modeTimer < trailTicks - 6) addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 6, 0, false, false));
+        sw.spawnParticles(ParticleTypes.SOUL_FIRE_FLAME, getX(), getY() + 1.0, getZ(), 2, 0.1, 0.1, 0.1, 0.01);
+        if (modeTimer < trailTicks) return;
+        sw.spawnParticles(ParticleTypes.POOF, getX(), getY() + 1, getZ(), 14, 0.3, 0.5, 0.3, 0.02);
+        setVelocity(Vec3d.ZERO);
+        mode = Mode.WAIT;
+        modeTimer = 20 + random.nextInt(41);
+    }
+
+    /** Летить до могили крізь стіни. true — уже на місці. */
+    private boolean flyHome(double speed) {
         noClip = true;
         setAttacking(false);
-        modeTimer++;
-        if (glow && modeTimer < 40) { // «слід»: світіння видно крізь стіни максимум ~2 с
-            addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 6, 0, false, false));
-        }
         Vec3d dest = Vec3d.ofCenter(homePos);
         Vec3d d = dest.subtract(getPos().add(0, getHeight() * 0.5, 0));
         double dist = d.length();
         if (dist < 1.0) {
             setVelocity(Vec3d.ZERO);
-            if (glow) {
-                mode = Mode.WAIT;
-                modeTimer = 100 + random.nextInt(61); // 5–8 с
-            } else {
-                mode = Mode.IDLE;
-            }
-            return;
+            return true;
         }
         setVelocity(d.normalize().multiply(Math.min(speed, dist)));
         face(d);
-        if (glow && modeTimer < 60) {
-            sw.spawnParticles(ParticleTypes.SOUL_FIRE_FLAME, getX(), getY() + 1.0, getZ(), 2, 0.1, 0.1, 0.1, 0.01);
-        }
         if (age % 20 == 0) { // захист від зависання (наприклад, сіль на шляху)
             if (lastHomeDist - dist < 0.5) stuckCount++; else stuckCount = 0;
             lastHomeDist = dist;
@@ -725,13 +766,13 @@ public class GhostEntity extends HostileEntity {
                 stuckCount = 0;
             }
         }
+        return false;
     }
-
     /** Після відступу: повертається до гравця, затримка 0.8 с перед атакою. */
     private void resume(ServerWorld sw) {
         ServerPlayerEntity p = targetPlayer(sw);
         if (p == null) {
-            mode = Mode.IDLE;
+            mode = Mode.RETURN; // міг зникнути далеко від могили
             return;
         }
         for (int i = 0; i < 20; i++) {
@@ -765,6 +806,13 @@ public class GhostEntity extends HostileEntity {
                 cloneCd = 20;
             }
         }
+        if (extraDashCd > 0) extraDashCd--;
+        else if (t != GhostType.EVIL && extraDashes < EXTRA_DASHES) {
+            boolean dashed = dashBack == 0 && dashTicks == 0 && dash(sw, p, dist);
+            if (dashed) extraDashes++;
+            extraDashCd = dashed ? 120 + random.nextInt(80) : 20;
+            if (dashed) return;
+        }
         if (abilityCd > 0 || abilityUses >= ABILITIES_MAX) return;
         boolean used = switch (t) {
             case EVIL -> dash(sw, p, dist);
@@ -786,7 +834,7 @@ public class GhostEntity extends HostileEntity {
         }
     }
 
-    /** Ривок Злого: здалеку одразу кидається, зблизька спершу відскакує. */
+    /** Ривок: здалеку одразу кидається, зблизька спершу відскакує. */
     private boolean dash(ServerWorld sw, ServerPlayerEntity p, double dist) {
         if (SaltBarrier.between(sw, getPos(), p.getPos()) != null) return false;
         if (dist > 5) dashTicks = 30;
