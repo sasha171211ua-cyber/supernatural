@@ -10,7 +10,7 @@ import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
-/** Клієнтська частина зброї: клавіша перезарядки (R) і віддача. */
+/** Клієнтська частина зброї: клавіші перезарядки (R) і зміни набоїв (V), віддача. */
 public final class GunClient {
     private GunClient() {
     }
@@ -21,10 +21,18 @@ public final class GunClient {
         KeyBinding reload = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.supernatural.reload", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, "category.supernatural"));
 
+        KeyBinding ammo = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.supernatural.switch_ammo", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_V, "category.supernatural"));
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (reload.wasPressed()) {
                 if (client.player != null && client.player.getMainHandStack().getItem() instanceof GunItem) {
                     ClientPlayNetworking.send(new GunNetworking.ReloadPayload());
+                }
+            }
+            while (ammo.wasPressed()) {
+                if (client.player != null && client.player.getMainHandStack().getItem() instanceof GunItem) {
+                    ClientPlayNetworking.send(new GunNetworking.SwitchAmmoPayload());
                 }
             }
         });

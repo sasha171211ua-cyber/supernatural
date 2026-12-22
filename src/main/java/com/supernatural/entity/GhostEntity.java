@@ -70,6 +70,10 @@ public class GhostEntity extends HostileEntity {
     private static final int BLOW_CHARGE = 30, BLOW_COOLDOWN = 100;
     private int blowCharge;
     private int blowCd;
+    // сольові кулі: частки удару накопичуються, а темп обмежений темпом кочерги (1 удар на 14 тіків, запас — 2 удари)
+    private static final float SALT_BUDGET = 2.0f;
+    private float saltPart;
+    private float saltBudget = SALT_BUDGET;
     private int flickerCd = 80;
     private int stuckCount;
     private double lastHomeDist = Double.MAX_VALUE;
@@ -131,6 +135,7 @@ public class GhostEntity extends HostileEntity {
     /** Новий бій: скидає лічильники здібностей. */
     private void startFight() {
         mode = Mode.CHASE;
+        saltPart = 0;
         abilityUses = 0;
         abilityCd = 25 + random.nextInt(20);
         dashBack = 0;
@@ -214,7 +219,7 @@ public class GhostEntity extends HostileEntity {
         return false;
     }
 
-    // ---------- шкода: лише залізна кочерга ----------
+    // ---------- шкода: лише залізна кочерга й сольові набої ----------
     @Override
     public boolean damage(DamageSource source, float amount) {
         if (getWorld().isClient) return false;
@@ -230,14 +235,43 @@ public class GhostEntity extends HostileEntity {
         ServerWorld sw = (ServerWorld) getWorld();
         GhostType t = getGhostType();
         if (illusion) { // клон зникає, лічильник не рахується
-            sw.spawnParticles(ParticleTypes.POOF, getX(), getY() + 1, getZ(), 12, 0.3, 0.5, 0.3, 0.02);
-            discard();
+            dispel(sw);
             return true;
         }
         if (!t.hostile() || mode != Mode.CHASE) return false;
         long now = sw.getTime();
         if (now - lastHitTime < 14) return false; // ~0.7 с: захист від повторної обробки удару
         lastHitTime = now;
+        countHit(sw, t, p);
+        return true;
+    }
+
+    private void dispel(ServerWorld sw) {
+        sw.spawnParticles(ParticleTypes.POOF, getX(), getY() + 1, getZ(), 12, 0.3, 0.5, 0.3, 0.02);
+        discard();
+    }
+
+    /** Постріл сольовим набоєм. power — скільком ударам кочергою він дорівнює. */
+    public void saltHit(ServerPlayerEntity p, float power) {
+        if (!(getWorld() instanceof ServerWorld sw) || isRemoved()) return;
+        GhostType t = getGhostType();
+        if (illusion) {
+            dispel(sw);
+            return;
+        }
+        if (!t.hostile() || mode != Mode.CHASE) return;
+        float part = Math.min(power, saltBudget);
+        saltBudget -= part;
+        saltPart += part;
+        while (saltPart >= 0.99f && mode == Mode.CHASE) {
+            saltPart -= 1.0f;
+            countHit(sw, t, p);
+        }
+        saltPart = Math.max(0, saltPart);
+    }
+
+    /** Один зарахований удар: кочергою або сіллю. */
+    private void countHit(ServerWorld sw, GhostType t, ServerPlayerEntity p) {
         hits++;
         // короткий бій: здібності встигають спрацювати щонайменше ABILITIES_MIN разів до відступу
         if (abilityUses < ABILITIES_MIN * (hits + 1) / t.hitsToRetreat) abilityCd = Math.min(abilityCd, 4);
@@ -253,7 +287,6 @@ public class GhostEntity extends HostileEntity {
             stuckCount = 0;
             setAttacking(false);
         }
-        return true;
     }
 
     // ---------- бар'єр солі ----------
@@ -289,6 +322,7 @@ public class GhostEntity extends HostileEntity {
     private void serverTick(ServerWorld sw) {
         GhostType t = getGhostType();
         if (attackCd > 0) attackCd--;
+        saltBudget = Math.min(SALT_BUDGET, saltBudget + 1.0f / 14);
         if (abilityCd > 0) abilityCd--;
         if (cloneCd > 0) cloneCd--;
 

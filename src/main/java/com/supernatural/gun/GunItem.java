@@ -1,5 +1,6 @@
 package com.supernatural.gun;
 
+import com.supernatural.entity.GhostEntity;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.NbtComponent;
@@ -27,11 +28,14 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Вогнепальна зброя. ПКМ — постріл, R — перезарядка. Постріл — миттєвий промінь (hitscan) на сервері.
- * Кількість набоїв у зброї зберігається в компоненті CUSTOM_DATA.
+ * V — змінити тип набоїв (звичайні / сольові).
+ * Кількість і тип набоїв у зброї зберігаються в компоненті CUSTOM_DATA.
  */
 public class GunItem extends Item {
     public final GunType gun;
@@ -62,8 +66,22 @@ public class GunItem extends Item {
         s.apply(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT, c -> c.apply(nbt -> nbt.putLong("ReloadEnd", t)));
     }
 
-    private Item ammoItem() {
-        return Registries.ITEM.get(Identifier.of("supernatural", gun.ammoId));
+    /** Чи заряджена зброя сольовими набоями. */
+    public static boolean isSalt(ItemStack s) {
+        return s.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT).copyNbt().getBoolean("Salt");
+    }
+
+    private static void setSalt(ItemStack s, boolean salt) {
+        s.apply(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT, c -> c.apply(nbt -> nbt.putBoolean("Salt", salt)));
+    }
+
+    private Item ammoItem(boolean salt) {
+        return Registries.ITEM.get(Identifier.of("supernatural", gun.ammoId(salt)));
+    }
+
+    private Text ammoText(ItemStack stack) {
+        return Text.translatable(isSalt(stack) ? "message.supernatural.gun.ammo_salt" : "message.supernatural.gun.ammo",
+                getAmmo(stack), gun.capacity);
     }
 
     /** Зміна кількості набоїв не повинна щоразу програвати анімацію діставання зброї. */
@@ -95,6 +113,9 @@ public class GunItem extends Item {
         setAmmo(stack, getAmmo(stack) - 1);
         p.getItemCooldownManager().set(this, Math.max(1, gun.cooldown));
 
+        boolean salt = isSalt(stack);
+        float damage = gun.pelletDamage() * (salt ? GunType.SALT_MOB_DAMAGE : 1.0f);
+        Map<GhostEntity, Integer> ghosts = new HashMap<>(); // скільки сольових дробин влучило в кожного привида
         Vec3d eye = p.getEyePos();
         for (int i = 0; i < gun.pellets; i++) {
             Vec3d dir = spreadDirection(p, sw);
@@ -110,16 +131,23 @@ public class GunItem extends Item {
 
             if (ehr != null) {
                 Entity target = ehr.getEntity();
-                // Як в оригіналі: кулі ігнорують паузу невразливості, інакше зараховується лише перша дробина
-                target.timeUntilRegen = 0;
-                target.damage(sw.getDamageSources().playerAttack(p), gun.pelletDamage());
-                target.timeUntilRegen = 0;
-                sw.spawnParticles(ParticleTypes.CRIT, ehr.getPos().x, ehr.getPos().y, ehr.getPos().z, 3, 0.1, 0.1, 0.1, 0.02);
+                if (salt && target instanceof GhostEntity g) {
+                    ghosts.merge(g, 1, Integer::sum);
+                } else {
+                    // Як в оригіналі: кулі ігнорують паузу невразливості, інакше зараховується лише перша дробина
+                    target.timeUntilRegen = 0;
+                    target.damage(sw.getDamageSources().playerAttack(p), damage);
+                    target.timeUntilRegen = 0;
+                }
+                sw.spawnParticles(salt ? ParticleTypes.ITEM_SNOWBALL : ParticleTypes.CRIT, ehr.getPos().x, ehr.getPos().y, ehr.getPos().z, 3, 0.1, 0.1, 0.1, 0.02);
             } else if (bhr.getType() != HitResult.Type.MISS) {
                 Vec3d h = bhr.getPos();
                 sw.spawnParticles(ParticleTypes.SMOKE, h.x, h.y, h.z, 2, 0.05, 0.05, 0.05, 0.01);
             }
         }
+
+        // постріл зараховується повністю, якщо влучила хоча б половина дробин
+        ghosts.forEach((g, n) -> g.saltHit(p, gun.saltPower * Math.min(1.0f, n * 2.0f / gun.pellets)));
 
         // дульний спалах, звук, віддача
         Vec3d muzzle = eye.add(p.getRotationVec(1.0f).multiply(0.9));
@@ -127,7 +155,7 @@ public class GunItem extends Item {
         sw.spawnParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y - 0.1, muzzle.z, 1, 0.02, 0.02, 0.02, 0.0);
         sw.playSound(null, p.getX(), p.getY(), p.getZ(), ModGuns.fireSound(gun), SoundCategory.PLAYERS, 1.2f, 1.0f);
         ServerPlayNetworking.send(p, new GunNetworking.RecoilPayload(gun.recoilAngle * 0.5f));
-        p.sendMessage(Text.translatable("message.supernatural.gun.ammo", getAmmo(stack), gun.capacity), true);
+        p.sendMessage(ammoText(stack), true);
     }
 
     /** Розкид з Just Enough Guns: рівномірно в конусі з повним кутом gun.spread градусів. */
@@ -144,18 +172,36 @@ public class GunItem extends Item {
     public void startReload(ServerWorld sw, ServerPlayerEntity p, ItemStack stack) {
         if (getReloadEnd(stack) > 0) return;
         if (getAmmo(stack) >= gun.capacity) return;
-        if (!p.isCreative() && countAmmo(p) <= 0) {
-            p.sendMessage(Text.translatable("message.supernatural.gun.no_ammo"), true);
+        boolean salt = isSalt(stack);
+        if (!p.isCreative() && countAmmo(p, salt) <= 0) {
+            String hint = countAmmo(p, !salt) <= 0 ? "no_ammo" : salt ? "only_normal" : "only_salt";
+            p.sendMessage(Text.translatable("message.supernatural.gun." + hint), true);
             return;
         }
         setReloadEnd(stack, sw.getTime() + gun.reloadTicks(gun.capacity - getAmmo(stack)));
         sw.playSound(null, p.getX(), p.getY(), p.getZ(), ModGuns.reloadStartSound(gun), SoundCategory.PLAYERS, 1.0f, 1.0f);
-        p.sendMessage(Text.translatable("message.supernatural.gun.reloading"), true);
+        p.sendMessage(Text.translatable("message.supernatural.gun.reloading" + (salt ? "_salt" : "")), true);
     }
 
-    private int countAmmo(PlayerEntity p) {
+    /** V: повертає набої з магазину в інвентар і заряджає інший тип. */
+    public void switchAmmo(ServerWorld sw, ServerPlayerEntity p, ItemStack stack) {
+        if (getReloadEnd(stack) > 0) return;
+        boolean salt = isSalt(stack);
+        if (!p.isCreative()) {
+            if (countAmmo(p, !salt) <= 0) {
+                p.sendMessage(Text.translatable("message.supernatural.gun." + (salt ? "no_normal" : "no_salt")), true);
+                return;
+            }
+            if (getAmmo(stack) > 0) p.getInventory().offerOrDrop(new ItemStack(ammoItem(salt), getAmmo(stack)));
+        }
+        setAmmo(stack, 0);
+        setSalt(stack, !salt);
+        startReload(sw, p, stack);
+    }
+
+    private int countAmmo(PlayerEntity p, boolean salt) {
         int n = 0;
-        Item ammo = ammoItem();
+        Item ammo = ammoItem(salt);
         for (int i = 0; i < p.getInventory().size(); i++) {
             ItemStack s = p.getInventory().getStack(i);
             if (s.isOf(ammo)) n += s.getCount();
@@ -179,7 +225,7 @@ public class GunItem extends Item {
         if (p.isCreative()) {
             taken = need;
         } else {
-            Item ammo = ammoItem();
+            Item ammo = ammoItem(isSalt(stack));
             for (int i = 0; i < p.getInventory().size() && taken < need; i++) {
                 ItemStack s = p.getInventory().getStack(i);
                 if (s.isOf(ammo)) {
@@ -192,13 +238,14 @@ public class GunItem extends Item {
         setAmmo(stack, getAmmo(stack) + taken);
         setReloadEnd(stack, 0);
         world.playSound(null, p.getX(), p.getY(), p.getZ(), ModGuns.reloadEndSound(gun), SoundCategory.PLAYERS, 1.0f, 1.0f);
-        p.sendMessage(Text.translatable("message.supernatural.gun.ammo", getAmmo(stack), gun.capacity), true);
+        p.sendMessage(ammoText(stack), true);
     }
 
     @Override
     public void appendTooltip(ItemStack stack, Item.TooltipContext context, List<Text> tooltip, TooltipType type) {
         tooltip.add(Text.translatable("tooltip.supernatural.gun.ammo", getAmmo(stack), gun.capacity));
-        tooltip.add(Text.translatable("tooltip.supernatural.gun.uses", Text.translatable("item.supernatural." + gun.ammoId)));
+        tooltip.add(Text.translatable("tooltip.supernatural.gun.uses", Text.translatable("item.supernatural." + gun.ammoId(isSalt(stack)))));
+        if (isSalt(stack)) tooltip.add(Text.translatable("tooltip.supernatural.gun.salt_power", String.valueOf(gun.saltPower)));
         tooltip.add(Text.translatable("tooltip.supernatural.gun.controls"));
     }
 }

@@ -37,6 +37,7 @@ public final class ModGuns {
         for (String a : AMMO) {
             Item item = Registry.register(Registries.ITEM, SupernaturalMod.id(a), new Item(new Item.Settings()));
             ModItems.addToTab(item);
+            ModItems.addToTab(Registry.register(Registries.ITEM, SupernaturalMod.id("salt_" + a), new SaltAmmoItem(new Item.Settings())));
         }
         for (GunType t : GunType.values()) {
             Identifier fire = SupernaturalMod.id("item." + t.id + ".fire");

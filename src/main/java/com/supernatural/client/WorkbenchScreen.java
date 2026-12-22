@@ -2,6 +2,7 @@ package com.supernatural.client;
 
 import com.supernatural.SupernaturalMod;
 import com.supernatural.gun.GunItem;
+import com.supernatural.gun.SaltAmmoItem;
 import com.supernatural.workshop.CraftPayload;
 import com.supernatural.workshop.ModWorkshop;
 import com.supernatural.workshop.Station;
@@ -56,7 +57,7 @@ public class WorkbenchScreen extends HandledScreen<WorkbenchScreenHandler> {
             ItemStack out = e.value().result();
             Tab t;
             if (out.getItem() instanceof GunItem) t = weapons;
-            else if (AMMO.contains(Registries.ITEM.getId(out.getItem()).getPath())) t = ammo;
+            else if (out.getItem() instanceof SaltAmmoItem || AMMO.contains(Registries.ITEM.getId(out.getItem()).getPath())) t = ammo;
             else if (out.getItem() instanceof BlockItem) t = stations;
             else t = misc;
             t.recipes.add(e);
