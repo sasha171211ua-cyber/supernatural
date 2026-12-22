@@ -8,7 +8,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.ShapeContext;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.ItemActionResult;
+import net.minecraft.item.ItemActionResult;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -25,12 +25,21 @@ import net.minecraft.world.World;
 /** Останки привида. Їх не можна зламати — тільки спалити кресалом (ПКМ). */
 public class RemainsBlock extends Block {
     public static final MapCodec<RemainsBlock> CODEC = createCodec(s -> new RemainsBlock(s, GhostType.NORMAL));
-    private static final VoxelShape SHAPE = Block.createCuboidShape(2, 0, 2, 14, 6, 14);
     public final GhostType type;
+    private final VoxelShape shape;
 
     public RemainsBlock(Settings settings, GhostType type) {
         super(settings);
         this.type = type;
+        int height = switch (type) { // за висотою 3D-моделі: лежить, купа кісток, сидить
+            case PEACEFUL -> 6;
+            case NORMAL -> 10;
+            case EVIL -> 12;
+            case CURSED -> 15;
+            case STRONG -> 15;
+            case ANCIENT -> 16;
+        };
+        this.shape = Block.createCuboidShape(2, 0, 1, 14, height, 15);
     }
 
     @Override
@@ -40,7 +49,20 @@ public class RemainsBlock extends Block {
 
     @Override
     protected VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
-        return SHAPE;
+        return shape;
+    }
+
+    /** Поставлені вручну (креатив, команда): одразу стають новим захороненням. */
+    @Override
+    protected void onBlockAdded(BlockState state, World world, BlockPos pos, BlockState oldState, boolean notify) {
+        super.onBlockAdded(state, world, pos, oldState, notify);
+        if (world instanceof ServerWorld sw && !oldState.isOf(this)) GraveManager.onRemainsPlaced(sw, pos);
+    }
+
+    @Override
+    protected void onStateReplaced(BlockState state, World world, BlockPos pos, BlockState newState, boolean moved) {
+        if (world instanceof ServerWorld sw && !newState.isOf(this)) GraveManager.forget(sw, pos.asLong());
+        super.onStateReplaced(state, world, pos, newState, moved);
     }
 
     @Override

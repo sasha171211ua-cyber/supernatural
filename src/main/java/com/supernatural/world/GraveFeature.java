@@ -1,14 +1,19 @@
 package com.supernatural.world;
 
+import com.supernatural.SupernaturalMod;
 import com.supernatural.block.ModBlocks;
 import com.supernatural.ghost.GhostType;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.registry.tag.TagKey;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.random.Random;
 import net.minecraft.world.StructureWorldAccess;
+import net.minecraft.world.biome.Biome;
 import net.minecraft.world.gen.feature.DefaultFeatureConfig;
 import net.minecraft.world.gen.feature.Feature;
 import net.minecraft.world.gen.feature.util.FeatureContext;
@@ -20,6 +25,12 @@ public class GraveFeature extends Feature<DefaultFeatureConfig> {
             GhostType.CURSED, GhostType.ANCIENT, GhostType.PEACEFUL};
     // Ймовірності типів для підземель: 30 / 25 / 20 / 10 / 13 / 2
     private static final int[] WEIGHTS = {30, 25, 20, 10, 13, 2};
+
+    // Біоми для кожного вигляду надгробка: data/supernatural/tags/worldgen/biome/
+    private static final TagKey<Biome> MOSSY = TagKey.of(RegistryKeys.BIOME, SupernaturalMod.id("grave_mossy"));
+    private static final TagKey<Biome> SANDY = TagKey.of(RegistryKeys.BIOME, SupernaturalMod.id("grave_sandy"));
+    private static final TagKey<Biome> SNOWY = TagKey.of(RegistryKeys.BIOME, SupernaturalMod.id("grave_snowy"));
+    private static final TagKey<Biome> DEEP = TagKey.of(RegistryKeys.BIOME, SupernaturalMod.id("grave_deep"));
 
     public GraveFeature() {
         super(DefaultFeatureConfig.CODEC);
@@ -46,6 +57,16 @@ public class GraveFeature extends Feature<DefaultFeatureConfig> {
         };
     }
 
+    /** Вигляд надгробка за місцем: спершу біом, потім глибина. */
+    public static Block tombstoneFor(StructureWorldAccess w, BlockPos o) {
+        RegistryEntry<Biome> biome = w.getBiome(o);
+        if (biome.isIn(DEEP)) return ModBlocks.TOMBSTONE_CURSED;
+        if (biome.isIn(MOSSY)) return ModBlocks.TOMBSTONE_OLD;
+        if (biome.isIn(SANDY)) return ModBlocks.TOMBSTONE_ANCIENT;
+        if (biome.isIn(SNOWY)) return ModBlocks.TOMBSTONE_PEACEFUL;
+        return o.getY() < 0 ? ModBlocks.TOMBSTONE_CURSED : ModBlocks.TOMBSTONE_NORMAL;
+    }
+
     @Override
     public boolean generate(FeatureContext<DefaultFeatureConfig> ctx) {
         StructureWorldAccess w = ctx.getWorld();
@@ -70,7 +91,7 @@ public class GraveFeature extends Feature<DefaultFeatureConfig> {
         BlockPos second = remains.offset(Direction.Type.HORIZONTAL.random(r));
         if (!w.getFluidState(second).isEmpty() || !w.getFluidState(second.down()).isEmpty()) return false;
 
-        set(w, o, ModBlocks.tombstoneOf(type).getDefaultState());
+        set(w, o, tombstoneFor(w, o).getDefaultState());
         set(w, remains, ModBlocks.remainsOf(type).getDefaultState());
         set(w, second, ModBlocks.BURIAL_URN.getDefaultState());
         set(w, remains.down(), floorFor(type));

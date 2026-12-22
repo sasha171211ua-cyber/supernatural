@@ -1,7 +1,10 @@
 {
  "variants": {
-  "": {
-   "model": "supernatural:block/remains_strong"
-  }
+  "": [
+   {"model": "supernatural:block/remains_strong"},
+   {"model": "supernatural:block/remains_strong", "y": 90},
+   {"model": "supernatural:block/remains_strong", "y": 180},
+   {"model": "supernatural:block/remains_strong", "y": 270}
+  ]
  }
 }

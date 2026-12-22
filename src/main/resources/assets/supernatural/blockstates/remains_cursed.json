@@ -1,7 +1,10 @@
 {
  "variants": {
-  "": {
-   "model": "supernatural:block/remains_cursed"
-  }
+  "": [
+   {"model": "supernatural:block/remains_cursed"},
+   {"model": "supernatural:block/remains_cursed", "y": 90},
+   {"model": "supernatural:block/remains_cursed", "y": 180},
+   {"model": "supernatural:block/remains_cursed", "y": 270}
+  ]
  }
 }

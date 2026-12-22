@@ -1,0 +1,11 @@
+{
+ "values": [
+  "#minecraft:is_jungle",
+  "minecraft:lush_caves",
+  "minecraft:swamp",
+  "minecraft:mangrove_swamp",
+  "minecraft:dark_forest",
+  "minecraft:old_growth_pine_taiga",
+  "minecraft:old_growth_spruce_taiga"
+ ]
+}

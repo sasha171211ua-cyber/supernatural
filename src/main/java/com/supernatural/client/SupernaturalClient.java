@@ -15,6 +15,7 @@ public class SupernaturalClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         EntityRendererRegistry.register(ModEntities.GHOST, GhostRenderer::new);
+        EntityRendererRegistry.register(ModEntities.CRUMBLE, CrumbleRenderer::new);
         GunClient.init();
         for (Station st : Station.values()) {
             HandledScreens.register(ModWorkshop.WORKBENCH_HANDLERS.get(st), WorkbenchScreen::new);

@@ -16,6 +16,13 @@ public class ModEntities {
                     .dimensions(0.6f, 1.95f).maxTrackingRange(10).makeFireImmune()
                     .build(SupernaturalMod.MOD_ID + ":ghost"));
 
+    /** Тимчасова сутність для анімації зникнення урни, останків і надгробка. */
+    public static final EntityType<CrumbleEntity> CRUMBLE = Registry.register(Registries.ENTITY_TYPE,
+            SupernaturalMod.id("crumble"),
+            EntityType.Builder.<CrumbleEntity>create(CrumbleEntity::new, SpawnGroup.MISC)
+                    .dimensions(0.5f, 0.5f).maxTrackingRange(6).makeFireImmune().disableSaving()
+                    .build(SupernaturalMod.MOD_ID + ":crumble"));
+
     public static void register() {
         FabricDefaultAttributeRegistry.register(GHOST, HostileEntity.createHostileAttributes()
                 .add(EntityAttributes.GENERIC_MAX_HEALTH, 20.0)

@@ -1,7 +1,10 @@
 {
  "variants": {
-  "": {
-   "model": "supernatural:block/remains_evil"
-  }
+  "": [
+   {"model": "supernatural:block/remains_evil"},
+   {"model": "supernatural:block/remains_evil", "y": 90},
+   {"model": "supernatural:block/remains_evil", "y": 180},
+   {"model": "supernatural:block/remains_evil", "y": 270}
+  ]
  }
 }

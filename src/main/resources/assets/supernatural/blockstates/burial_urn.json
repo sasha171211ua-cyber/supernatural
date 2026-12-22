@@ -1,7 +1,7 @@
 {
- "variants": {
-  "": {
-   "model": "supernatural:block/burial_urn"
+  "variants": {
+    "crack=0": {"model": "supernatural:block/burial_urn"},
+    "crack=1": {"model": "supernatural:block/burial_urn_cracked"},
+    "crack=2": {"model": "supernatural:block/burial_urn_broken"}
   }
- }
 }

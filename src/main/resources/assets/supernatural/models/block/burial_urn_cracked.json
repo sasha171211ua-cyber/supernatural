@@ -1,0 +1,7 @@
+{
+  "parent": "supernatural:block/burial_urn",
+  "textures": {
+    "t": "supernatural:block/burial_urn_cracked",
+    "particle": "supernatural:block/burial_urn_cracked"
+  }
+}

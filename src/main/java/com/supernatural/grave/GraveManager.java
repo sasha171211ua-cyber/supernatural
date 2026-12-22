@@ -1,7 +1,9 @@
 package com.supernatural.grave;
 
-import com.supernatural.block.ModBlocks;
+import com.supernatural.block.DecorBlock;
 import com.supernatural.block.RemainsBlock;
+import com.supernatural.block.UrnBlock;
+import com.supernatural.entity.CrumbleEntity;
 import com.supernatural.entity.GhostEntity;
 import com.supernatural.entity.ModEntities;
 import com.supernatural.ghost.GhostType;
@@ -11,7 +13,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.item.Item;
-import net.minecraft.util.ItemScatterer;
+import net.minecraft.item.ItemScatterer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.registry.RegistryKey;
@@ -21,6 +23,7 @@ import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.PersistentState;
 import net.minecraft.world.World;
@@ -81,6 +84,27 @@ public final class GraveManager {
         set.removeIf(l -> new ChunkPos(BlockPos.fromLong(l)).equals(cp));
     }
 
+    /** Останки поставлено у вже завантаженому чанку: старий запис на цьому місці (напр. спалений) більше не діє. */
+    public static void onRemainsPlaced(ServerWorld world, BlockPos pos) {
+        forget(world, pos.asLong());
+        Set<Long> set = LOADED.computeIfAbsent(world.getRegistryKey(), k -> new HashSet<>());
+        set.add(pos.asLong());
+    }
+
+    /** Останки прибрано не вогнем (креатив, команда): привид без останків зникає без нагороди. */
+    public static void forget(ServerWorld world, long key) {
+        GraveData data = data(world);
+        GraveData.Grave g = data.get(key);
+        if (g == null) return;
+        if (g.status == GraveData.DESTROYED && world.getBlockState(BlockPos.fromLong(key)).isAir()) return; // щойно спалені
+        if (g.status == GraveData.SPAWNED && g.ghost != null && world.getEntity(g.ghost) instanceof GhostEntity e) {
+            world.spawnParticles(ParticleTypes.POOF, e.getX(), e.getY() + 1, e.getZ(), 12, 0.3, 0.5, 0.3, 0.02);
+            e.discard();
+        }
+        data.graves.remove(key);
+        data.markDirty();
+    }
+
     // ---------- щотіку (раз на 10/20 тиків) ----------
     public static void onWorldTick(ServerWorld world) {
         long t = world.getTime();
@@ -126,9 +150,12 @@ public final class GraveManager {
         GhostEntity e = ModEntities.GHOST.create(sw);
         if (e == null) return;
         e.setGhostType(rb.type);
-        double x = remains.getX() + 0.5, y = remains.getY() + 4.1, z = remains.getZ() + 0.5;
+        // у могилі над останками порода, тому привид з'являється біля надгробка; просто неба — одразу над останками
+        boolean open = sw.isAir(remains.up()) && sw.isAir(remains.up(2));
+        double x = remains.getX() + 0.5, y = remains.getY() + (open ? 1.1 : 4.1), z = remains.getZ() + 0.5;
         e.refreshPositionAndAngles(x, y, z, sw.random.nextFloat() * 360f, 0f);
         e.bindGrave(key, remains, BlockPos.ofFloored(x, y, z));
+        e.appear();
         sw.spawnEntity(e);
         g.status = GraveData.SPAWNED;
         g.ghost = e.getUuid();
@@ -144,7 +171,10 @@ public final class GraveManager {
     public static boolean claim(ServerWorld sw, long key, UUID ghost) {
         GraveData data = data(sw);
         GraveData.Grave g = data.get(key);
-        if (g == null) return true;
+        if (g == null) { // запису немає: останки прибрали, поки привид був не завантажений
+            BlockPos pos = BlockPos.fromLong(key);
+            return !sw.isChunkLoaded(pos) || sw.getBlockState(pos).getBlock() instanceof RemainsBlock;
+        }
         if (g.status == GraveData.DESTROYED) return false;
         if (g.ghost == null || g.ghost.equals(ghost)) {
             g.ghost = ghost;
@@ -177,7 +207,7 @@ public final class GraveManager {
         g.reward = true;
         data.markDirty();
 
-        sw.setBlockState(pos, Blocks.AIR.getDefaultState(), Block.NOTIFY_ALL);
+        vanish(sw, pos, CrumbleEntity.Kind.REMAINS);
         sw.spawnParticles(ParticleTypes.FLAME, pos.getX() + 0.5, pos.getY() + 0.3, pos.getZ() + 0.5, 30, 0.3, 0.2, 0.3, 0.03);
         sw.spawnParticles(ParticleTypes.SOUL_FIRE_FLAME, pos.getX() + 0.5, pos.getY() + 0.3, pos.getZ() + 0.5, 20, 0.3, 0.3, 0.3, 0.05);
 
@@ -190,7 +220,26 @@ public final class GraveManager {
             ghost.refreshPositionAndAngles(player.getX(), player.getY(), player.getZ(), 0f, 0f);
             sw.spawnEntity(ghost);
         }
-        ghost.beginDestruction(player);
+        ghost.beginDestruction(player, pos);
+    }
+
+    /** Прибирає блок, а його анімацію зникнення програє CrumbleEntity. */
+    private static void vanish(ServerWorld sw, BlockPos pos, CrumbleEntity.Kind kind) {
+        BlockState st = sw.getBlockState(pos);
+        sw.setBlockState(pos, Blocks.AIR.getDefaultState(), Block.NOTIFY_ALL);
+        CrumbleEntity.spawn(sw, pos, st, kind);
+    }
+
+    /** Перемога: надгробок над останками та урна поруч розсипаються (див. розташування в GraveFeature). */
+    public static void crumbleGrave(ServerWorld sw, BlockPos remains) {
+        if (!sw.isChunkLoaded(remains)) return;
+        BlockPos stone = remains.up(3);
+        Block top = sw.getBlockState(stone).getBlock();
+        if (top instanceof DecorBlock && !(top instanceof UrnBlock)) vanish(sw, stone, CrumbleEntity.Kind.TOMBSTONE);
+        for (Direction d : Direction.Type.HORIZONTAL) {
+            BlockPos p = remains.offset(d);
+            if (sw.isChunkLoaded(p) && sw.getBlockState(p).getBlock() instanceof UrnBlock) vanish(sw, p, CrumbleEntity.Kind.URN);
+        }
     }
 
     // ---------- нагороди ----------

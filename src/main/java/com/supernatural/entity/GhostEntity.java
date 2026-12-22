@@ -20,6 +20,9 @@ import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.mob.HostileEntity;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.particle.BlockStateParticleEffect;
 import net.minecraft.particle.ParticleEffect;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.entity.player.PlayerEntity;
@@ -27,6 +30,7 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.stat.Stats;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
@@ -36,7 +40,9 @@ import net.minecraft.world.ServerWorldAccess;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -47,6 +53,14 @@ import java.util.UUID;
 public class GhostEntity extends HostileEntity {
     private static final TrackedData<Integer> TYPE =
             DataTracker.registerData(GhostEntity.class, TrackedDataHandlerRegistry.INTEGER);
+
+    private static final TrackedData<Integer> ANIM =
+            DataTracker.registerData(GhostEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final byte STATUS_HURT = 100, STATUS_TELEPORT = 101;
+
+    /** Лише для клієнта: плавні переходи між позами. */
+    public final GhostAnim anim = new GhostAnim();
+    private int appearTicks;
 
     public enum Mode { IDLE, CHASE, RETREAT, WAIT, RETURN, DYING }
 
@@ -86,6 +100,10 @@ public class GhostEntity extends HostileEntity {
     private BlockPos homePos = BlockPos.ORIGIN;
     private BlockPos restPos = BlockPos.ORIGIN;
     private UUID targetId;
+    private int targetDeaths; // скільки разів ціль помирала на початок погоні
+    // кого привид уже вбив (false — ще не відходив від могили, true — відійшов): їх не чіпає, доки не підійдуть знову
+    private static final double SPARED_LEAVE = 16, SPARED_RETURN = 8;
+    private final Map<UUID, Boolean> spared = new HashMap<>();
     private UUID rewardTo;
 
     public GhostEntity(EntityType<? extends HostileEntity> type, World world) {
@@ -98,6 +116,7 @@ public class GhostEntity extends HostileEntity {
     protected void initDataTracker(DataTracker.Builder builder) {
         super.initDataTracker(builder);
         builder.add(TYPE, 0);
+        builder.add(ANIM, 0);
     }
 
     public GhostType getGhostType() {
@@ -126,6 +145,13 @@ public class GhostEntity extends HostileEntity {
         this.targetId = target;
         this.mode = Mode.CHASE;
         this.attackCd = 15;
+        appear();
+    }
+
+    /** Піднімається із землі. */
+    public void appear() {
+        appearTicks = GhostAnim.APPEAR_TICKS;
+        dataTracker.set(ANIM, GhostAnim.State.APPEAR.ordinal());
     }
 
     public boolean isIllusion() {
@@ -155,6 +181,7 @@ public class GhostEntity extends HostileEntity {
         }
         homePos = getBlockPos();
         restPos = getBlockPos();
+        appear();
         return super.initialize(world, difficulty, spawnReason, entityData);
     }
 
@@ -173,6 +200,15 @@ public class GhostEntity extends HostileEntity {
         nbt.putBoolean("Illusion", illusion);
         nbt.putInt("IllusionLife", illusionLife);
         if (targetId != null) nbt.putUuid("Target", targetId);
+        nbt.putInt("TargetDeaths", targetDeaths);
+        NbtList sp = new NbtList();
+        for (Map.Entry<UUID, Boolean> e : spared.entrySet()) {
+            NbtCompound c = new NbtCompound();
+            c.putUuid("id", e.getKey());
+            c.putBoolean("left", e.getValue());
+            sp.add(c);
+        }
+        nbt.put("Spared", sp);
         if (rewardTo != null) nbt.putUuid("RewardTo", rewardTo);
     }
 
@@ -195,6 +231,11 @@ public class GhostEntity extends HostileEntity {
         illusion = nbt.getBoolean("Illusion");
         illusionLife = nbt.getInt("IllusionLife");
         if (nbt.containsUuid("Target")) targetId = nbt.getUuid("Target");
+        if (nbt.contains("TargetDeaths")) targetDeaths = nbt.getInt("TargetDeaths");
+        else targetId = null; // збережено старою версією: ціль обирається наново
+        spared.clear();
+        NbtList sp = nbt.getList("Spared", NbtElement.COMPOUND_TYPE);
+        for (int i = 0; i < sp.size(); i++) spared.put(sp.getCompound(i).getUuid("id"), sp.getCompound(i).getBoolean("left"));
         if (nbt.containsUuid("RewardTo")) rewardTo = nbt.getUuid("RewardTo");
     }
 
@@ -238,12 +279,59 @@ public class GhostEntity extends HostileEntity {
             dispel(sw);
             return true;
         }
+        provoke(p);
         if (!t.hostile() || mode != Mode.CHASE) return false;
         long now = sw.getTime();
         if (now - lastHitTime < 14) return false; // ~0.7 с: захист від повторної обробки удару
         lastHitTime = now;
         countHit(sw, t, p);
         return true;
+    }
+
+    /** Удар по спокійному привиду починає бій, навіть якщо він уже відпустив цього гравця. */
+    private void provoke(ServerPlayerEntity p) {
+        if (!getGhostType().hostile() || !huntable(p) || mode != Mode.IDLE && mode != Mode.RETURN) return;
+        engage(p);
+    }
+
+    private void engage(ServerPlayerEntity p) {
+        spared.remove(p.getUuid());
+        targetId = p.getUuid();
+        targetDeaths = deaths(p);
+        startFight();
+        attackCd = 20;
+    }
+
+    /** Полює лише на живих гравців у виживанні чи пригоді. */
+    private static boolean huntable(ServerPlayerEntity p) {
+        return p.isAlive() && !p.isCreative() && !p.isSpectator();
+    }
+
+    private static int deaths(ServerPlayerEntity p) {
+        return p.getStatHandler().getStat(Stats.CUSTOM.getOrCreateStat(Stats.DEATHS));
+    }
+
+    /** Ціль загинула (навіть якщо вже відродилася): привид відпускає її. */
+    private void checkTargetDeath(ServerWorld sw) {
+        if (targetId == null) return;
+        ServerPlayerEntity p = sw.getServer().getPlayerManager().getPlayer(targetId);
+        if (p == null || p.isAlive() && deaths(p) == targetDeaths) return;
+        spared.put(targetId, false);
+        targetId = null;
+    }
+
+    /** Відпущений гравець знову стає ціллю, лише коли відійде від могили й сам повернеться до неї. */
+    private boolean isSpared(ServerPlayerEntity p) {
+        Boolean left = spared.get(p.getUuid());
+        if (left == null) return false;
+        double d = Math.sqrt(p.squaredDistanceTo(Vec3d.ofCenter(homePos)));
+        if (!left) {
+            if (d > SPARED_LEAVE) spared.put(p.getUuid(), true);
+            return true;
+        }
+        if (d > SPARED_RETURN) return true;
+        spared.remove(p.getUuid());
+        return false;
     }
 
     private void dispel(ServerWorld sw) {
@@ -259,6 +347,7 @@ public class GhostEntity extends HostileEntity {
             dispel(sw);
             return;
         }
+        provoke(p);
         if (!t.hostile() || mode != Mode.CHASE) return;
         float part = Math.min(power, saltBudget);
         saltBudget -= part;
@@ -278,7 +367,7 @@ public class GhostEntity extends HostileEntity {
         if (t == GhostType.ANCIENT && clonesUsed == 0 && hits >= 3) cloneCd = 0;
         takeKnockback(0.15, p.getX() - getX(), p.getZ() - getZ());
         setHealth(Math.max(1.0f, getMaxHealth() * (1.0f - hits / (float) t.hitsToRetreat)));
-        sw.sendEntityStatus(this, (byte) 2);
+        sw.sendEntityStatus(this, STATUS_HURT);
         playSound(SoundEvents.ENTITY_VEX_HURT, 1.0f, 0.8f);
         if (hits >= t.hitsToRetreat) {
             mode = Mode.RETREAT;
@@ -315,8 +404,35 @@ public class GhostEntity extends HostileEntity {
     public void tick() {
         if (!getWorld().isClient && getWorld() instanceof ServerWorld sw) {
             serverTick(sw);
+            if (appearTicks > 0) appearTicks--;
+            dataTracker.set(ANIM, animState().ordinal());
+        } else {
+            if (handSwinging && handSwingTicks < 0) anim.startSlash();
+            anim.tick(GhostAnim.byId(dataTracker.get(ANIM)));
         }
         super.tick();
+    }
+
+    private GhostAnim.State animState() {
+        if (mode == Mode.DYING) return GhostAnim.State.DYING;
+        if (appearTicks > 0) return GhostAnim.State.APPEAR;
+        if (mode == Mode.RETREAT || mode == Mode.WAIT) return GhostAnim.State.RETREAT;
+        if (mode != Mode.CHASE) return GhostAnim.State.IDLE;
+        if (blowCharge > 0) return GhostAnim.State.BLOW;
+        if (dashBack > 0) return GhostAnim.State.WINDUP;
+        return dashTicks > 0 ? GhostAnim.State.DASH : GhostAnim.State.CHASE;
+    }
+
+    @Override
+    public void handleStatus(byte status) {
+        if (status == STATUS_HURT) {
+            hurtTime = maxHurtTime = 10; // червоний спалах
+            anim.startHurt();
+        } else if (status == STATUS_TELEPORT) {
+            anim.startTeleport();
+        } else {
+            super.handleStatus(status);
+        }
     }
 
     private void serverTick(ServerWorld sw) {
@@ -339,13 +455,14 @@ public class GhostEntity extends HostileEntity {
         }
         if (hasGrave && age % 20 == 0) GraveManager.touch(sw, graveKey, getUuid());
 
+        checkTargetDeath(sw);
         ambient(sw, t);
         if (mode != Mode.DYING && t.hostile() && --flickerCd <= 0) lights(sw, t);
         switch (mode) {
             case IDLE -> idle(sw, t);
             case CHASE -> chase(sw, t);
-            case RETREAT -> goHome(sw, 0.8, true);
-            case RETURN -> goHome(sw, 0.5, false);
+            case RETREAT -> goHome(sw, 0.5, true);
+            case RETURN -> goHome(sw, 0.3, false);
             case WAIT -> {
                 noClip = true;
                 setVelocity(Vec3d.ZERO);
@@ -402,12 +519,8 @@ public class GhostEntity extends HostileEntity {
         }
         if (age % 10 == 0) {
             PlayerEntity pl = sw.getClosestPlayer(getX(), getY(), getZ(), t.detect,
-                    e -> e instanceof ServerPlayerEntity sp2 && sp2.isAlive() && !sp2.isSpectator());
-            if (pl != null) {
-                targetId = pl.getUuid();
-                startFight();
-                attackCd = 20;
-            }
+                    e -> e instanceof ServerPlayerEntity sp2 && huntable(sp2) && !isSpared(sp2));
+            if (pl instanceof ServerPlayerEntity sp2) engage(sp2);
         }
     }
 
@@ -429,13 +542,13 @@ public class GhostEntity extends HostileEntity {
     private ServerPlayerEntity targetPlayer(ServerWorld sw) {
         if (targetId == null) return null;
         ServerPlayerEntity p = sw.getServer().getPlayerManager().getPlayer(targetId);
-        if (p == null || !p.isAlive() || p.isSpectator() || p.getServerWorld() != sw) return null;
+        if (p == null || !huntable(p) || p.getServerWorld() != sw) return null;
         return p;
     }
 
     private void chase(ServerWorld sw, GhostType t) {
         ServerPlayerEntity p = targetPlayer(sw);
-        if (p == null) { // гравець загинув / пішов / інший вимір
+        if (p == null) { // гравець загинув / пішов / у креативі / інший вимір
             targetId = null;
             setAttacking(false);
             mode = Mode.RETURN;
@@ -466,7 +579,7 @@ public class GhostEntity extends HostileEntity {
         Vec3d dir = h > 1.0E-3 ? new Vec3d(d.x / h, 0, d.z / h) : Vec3d.ZERO;
         Vec3d v;
         if (dashBack > 0) { // замах: відскок назад перед ривком
-            v = dir.multiply(-0.5).add(0, MathHelper.clamp(dy, -speed, speed), 0);
+            v = dir.multiply(-0.35).add(0, MathHelper.clamp(dy, -speed, speed), 0);
             if (--dashBack == 0) dashTicks = 20;
         } else {
             if (dashTicks > 0) {
@@ -512,12 +625,25 @@ public class GhostEntity extends HostileEntity {
         blowCd = BLOW_COOLDOWN;
         for (BlockPos b : BlockPos.iterate(salt.add(-1, -1, -1), salt.add(1, 1, 1))) {
             if (sw.getBlockState(b).isOf(ModBlocks.SALT_LINE)) {
-                sw.spawnParticles(ParticleTypes.CLOUD, b.getX() + 0.5, b.getY() + 0.2, b.getZ() + 0.5, 6, 0.3, 0.1, 0.3, 0.08);
+                scatter(sw, b);
                 sw.breakBlock(b, true); // сіль розлітається предметами: її можна підібрати
             }
         }
         playSound(SoundEvents.ENTITY_ENDER_DRAGON_FLAP, 1.2f, 0.7f);
         return true;
+    }
+
+    /** Крупинки летять від привида. */
+    private void scatter(ServerWorld sw, BlockPos b) {
+        ParticleEffect grain = new BlockStateParticleEffect(ParticleTypes.BLOCK, sw.getBlockState(b));
+        Vec3d away = Vec3d.ofCenter(b).subtract(getPos());
+        away = new Vec3d(away.x, 0, away.z).normalize();
+        for (int i = 0; i < 14; i++) {
+            double x = b.getX() + random.nextDouble(), z = b.getZ() + random.nextDouble();
+            double side = (random.nextDouble() - 0.5) * 0.6;
+            sw.spawnParticles(i % 5 == 0 ? ParticleTypes.CLOUD : grain, x, b.getY() + 0.1, z, 0,
+                    away.x - away.z * side, 0.25 + random.nextDouble() * 0.35, away.z + away.x * side, i % 5 == 0 ? 0.25 : 0.7);
+        }
     }
 
     // ---------- клон Давнього ----------
@@ -617,6 +743,7 @@ public class GhostEntity extends HostileEntity {
             if (SaltBarrier.crosses(sw, p.getPos(), c)) continue; // не з'являтися за лінією солі
             refreshPositionAndAngles(c.x, bp.getY(), c.z, getYaw(), 0);
             sw.spawnParticles(ParticleTypes.SOUL, c.x, bp.getY() + 1, c.z, 15, 0.3, 0.6, 0.3, 0.02);
+            sw.sendEntityStatus(this, STATUS_TELEPORT);
             hits = 0;
             setHealth(getMaxHealth());
             startFight();
@@ -683,6 +810,7 @@ public class GhostEntity extends HostileEntity {
             if (SaltBarrier.crosses(sw, getPos(), c)) continue;
             sw.spawnParticles(ParticleTypes.PORTAL, getX(), getY() + 1, getZ(), 20, 0.3, 0.6, 0.3, 0.2);
             refreshPositionAndAngles(c.x, p.getY() + 0.03, c.z, getYaw(), 0);
+            sw.sendEntityStatus(this, STATUS_TELEPORT);
             sw.spawnParticles(ParticleTypes.PORTAL, c.x, p.getY() + 1, c.z, 20, 0.3, 0.6, 0.3, 0.2);
             playSound(SoundEvents.ENTITY_ENDERMAN_TELEPORT, 0.6f, 0.6f);
             attackCd = Math.max(attackCd, 10); // пів секунди, щоб гравець устиг відреагувати
@@ -710,7 +838,8 @@ public class GhostEntity extends HostileEntity {
         return false;
     }
     // ---------- остаточне знищення ----------
-    public void beginDestruction(ServerPlayerEntity p) {
+    public void beginDestruction(ServerPlayerEntity p, BlockPos remains) {
+        homePos = remains;
         mode = Mode.DYING;
         modeTimer = 0;
         rewardTo = p.getUuid();
@@ -732,11 +861,13 @@ public class GhostEntity extends HostileEntity {
         modeTimer++;
         ParticleEffect fx = t.hostile() ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.END_ROD;
         if (modeTimer % 2 == 0) {
-            sw.spawnParticles(fx, getX(), getY() + 1.0, getZ(), 6, 0.3, 0.7, 0.3, 0.03);
+            double h = 0.2 + 1.9 * modeTimer / GhostAnim.DYING_TICKS; // вогники йдуть слідом за розсипанням, знизу вгору
+            sw.spawnParticles(fx, getX(), getY() + h, getZ(), 8, 0.35, 0.2, 0.35, 0.03);
         }
-        if (modeTimer >= 80) { // ~4 с
+        if (modeTimer >= GhostAnim.DYING_TICKS) { // ~4 с
             sw.playSound(null, getBlockPos(), SoundEvents.ENTITY_VEX_DEATH, net.minecraft.sound.SoundCategory.HOSTILE, 1.0f, 0.6f);
             GraveManager.grantRewards(sw, t, getPos());
+            GraveManager.crumbleGrave(sw, homePos);
             discard();
         }
     }
