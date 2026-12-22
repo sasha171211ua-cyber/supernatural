@@ -1,11 +1,1 @@
-{
- "values": [
-  "supernatural:salt_crystal",
-  "supernatural:tombstone_normal",
-  "supernatural:tombstone_old",
-  "supernatural:tombstone_cursed",
-  "supernatural:tombstone_ancient",
-  "supernatural:tombstone_peaceful",
-  "supernatural:burial_urn"
- ]
-}
+{"values":["supernatural:salt_crystal","supernatural:tombstone_normal","supernatural:tombstone_old","supernatural:tombstone_cursed","supernatural:tombstone_ancient","supernatural:tombstone_peaceful","supernatural:burial_urn","supernatural:scrap_ore","supernatural:deepslate_scrap_ore","supernatural:scrap_block","supernatural:gunmetal_block","supernatural:gunnite_block","supernatural:brimstone_ore","supernatural:blackstone_brimstone_ore","supernatural:basalt_brimstone_ore","supernatural:gunmetal_workbench","supernatural:gunnite_workbench","supernatural:blueprint_workbench","supernatural:recycler"]}

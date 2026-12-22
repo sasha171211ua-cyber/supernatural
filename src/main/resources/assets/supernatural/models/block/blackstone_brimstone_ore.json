@@ -1,0 +1,6 @@
+{
+  "parent": "block/cube_all",
+  "textures": {
+    "all": "supernatural:block/blackstone_brimstone_ore"
+  }
+}

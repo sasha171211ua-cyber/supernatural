@@ -1,0 +1,1 @@
+{"type":"supernatural:workbench","station":"scrap","materials":[{"ingredient":{"item":"supernatural:scrap"},"count":20},{"ingredient":{"item":"supernatural:circuit_board"},"count":2},{"ingredient":{"item":"minecraft:cauldron"},"count":1},{"ingredient":{"item":"minecraft:stonecutter"},"count":1}],"result":{"id":"supernatural:recycler","count":1}}

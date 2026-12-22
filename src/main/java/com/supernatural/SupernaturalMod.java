@@ -6,6 +6,7 @@ import com.supernatural.grave.GraveManager;
 import com.supernatural.gun.GunNetworking;
 import com.supernatural.gun.ModGuns;
 import com.supernatural.item.ModItems;
+import com.supernatural.workshop.ModWorkshop;
 import com.supernatural.world.GraveFeature;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
@@ -44,6 +45,7 @@ public class SupernaturalMod implements ModInitializer {
         ModItems.register();
         ModGuns.register();
         GunNetworking.register();
+        ModWorkshop.register();
 
         // Сольові кристали: на стелі й підлозі підземель Верхнього світу
         BiomeModifications.addFeature(BiomeSelectors.foundInOverworld(),

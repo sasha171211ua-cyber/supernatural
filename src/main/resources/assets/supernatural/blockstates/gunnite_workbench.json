@@ -1,0 +1,8 @@
+{
+    "variants": {
+        "facing=north": { "model": "supernatural:block/gunnite_workbench", "y": 0   },
+        "facing=east":  { "model": "supernatural:block/gunnite_workbench", "y": 90  },
+        "facing=south": { "model": "supernatural:block/gunnite_workbench", "y": 180 },
+        "facing=west":  { "model": "supernatural:block/gunnite_workbench", "y": 270 }
+    }
+}

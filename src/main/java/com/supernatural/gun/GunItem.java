@@ -62,6 +62,11 @@ public class GunItem extends Item {
         return Registries.ITEM.get(Identifier.of("supernatural", gun.ammoId));
     }
 
+    /** Зміна кількості набоїв не повинна щоразу програвати анімацію діставання зброї. */
+    @Override
+    public boolean allowComponentsUpdateAnimation(PlayerEntity player, Hand hand, ItemStack oldStack, ItemStack newStack) {
+        return false;
+    }
     // ---------- постріл ----------
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity player, Hand hand) {
@@ -88,9 +93,7 @@ public class GunItem extends Item {
 
         Vec3d eye = p.getEyePos();
         for (int i = 0; i < gun.pellets; i++) {
-            float yaw = p.getYaw() + (float) (sw.random.nextGaussian() * gun.spread * 0.5);
-            float pitch = p.getPitch() + (float) (sw.random.nextGaussian() * gun.spread * 0.5);
-            Vec3d dir = Vec3d.fromPolar(pitch, yaw);
+            Vec3d dir = spreadDirection(p, sw);
             Vec3d end = eye.add(dir.multiply(gun.range));
 
             BlockHitResult bhr = sw.raycast(new RaycastContext(eye, end,
@@ -103,7 +106,10 @@ public class GunItem extends Item {
 
             if (ehr != null) {
                 Entity target = ehr.getEntity();
+                // Як в оригіналі: кулі ігнорують паузу невразливості, інакше зараховується лише перша дробина
+                target.timeUntilRegen = 0;
                 target.damage(sw.getDamageSources().playerAttack(p), gun.pelletDamage());
+                target.timeUntilRegen = 0;
                 sw.spawnParticles(ParticleTypes.CRIT, ehr.getPos().x, ehr.getPos().y, ehr.getPos().z, 3, 0.1, 0.1, 0.1, 0.02);
             } else if (bhr.getType() != HitResult.Type.MISS) {
                 Vec3d h = bhr.getPos();
@@ -118,6 +124,16 @@ public class GunItem extends Item {
         sw.playSound(null, p.getX(), p.getY(), p.getZ(), ModGuns.fireSound(gun), SoundCategory.PLAYERS, 1.2f, 1.0f);
         ServerPlayNetworking.send(p, new GunNetworking.RecoilPayload(gun.recoilAngle * 0.5f));
         p.sendMessage(Text.translatable("message.supernatural.gun.ammo", getAmmo(stack), gun.capacity), true);
+    }
+
+    /** Розкид з Just Enough Guns: рівномірно в конусі з повним кутом gun.spread градусів. */
+    private Vec3d spreadDirection(ServerPlayerEntity p, ServerWorld sw) {
+        Vec3d forward = Vec3d.fromPolar(p.getPitch(), p.getYaw());
+        Vec3d up = Vec3d.fromPolar(p.getPitch() - 90.0f, p.getYaw());
+        Vec3d side = forward.crossProduct(up);
+        double angle = sw.random.nextDouble() * Math.PI * 2;
+        double r = Math.sqrt(sw.random.nextDouble()) * Math.tan(Math.toRadians(gun.spread * 0.5));
+        return forward.add(up.multiply(Math.sin(angle) * r)).add(side.multiply(Math.cos(angle) * r)).normalize();
     }
 
     // ---------- перезарядка ----------

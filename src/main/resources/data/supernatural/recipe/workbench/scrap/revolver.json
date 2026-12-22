@@ -1,0 +1,1 @@
+{"type":"supernatural:workbench","station":"scrap","materials":[{"ingredient":{"item":"minecraft:iron_ingot"},"count":16},{"ingredient":{"tag":"minecraft:planks"},"count":16},{"ingredient":{"item":"supernatural:scrap"},"count":20}],"result":{"id":"supernatural:revolver","count":1}}

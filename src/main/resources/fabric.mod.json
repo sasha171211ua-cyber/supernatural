@@ -16,6 +16,9 @@
       "com.supernatural.client.SupernaturalClient"
     ]
   },
+  "mixins": [
+    "supernatural.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.16.0",
     "minecraft": "~1.21.1",

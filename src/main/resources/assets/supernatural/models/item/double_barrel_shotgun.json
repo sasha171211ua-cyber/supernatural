@@ -2204,13 +2204,7 @@
     1.5
    ]
   },
-  "firstperson_righthand": {
-   "translation": [
-    -3,
-    -1,
-    2
-   ]
-  },
+  "firstperson_righthand": { "rotation": [0,0,0], "translation": [-3.2,10.4,-7.5], "scale": [1.25,1.25,1.25] }, "firstperson_lefthand": { "rotation": [0,0,0], "translation": [-3.2,10.4,-7.5], "scale": [1.25,1.25,1.25] },
   "fixed": {
    "rotation": [
     0,

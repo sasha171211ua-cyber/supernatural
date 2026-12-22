@@ -1,0 +1,1 @@
+{"type":"supernatural:workbench","station":"gunnite","materials":[{"ingredient":{"item":"supernatural:gunnite_ingot"},"count":20},{"ingredient":{"item":"minecraft:gunpowder"},"count":10},{"ingredient":{"item":"minecraft:lever"},"count":1},{"ingredient":{"item":"supernatural:scrap"},"count":64}],"result":{"id":"supernatural:bolt_action_rifle","count":1}}

@@ -1,0 +1,1 @@
+{"type":"supernatural:workbench","station":"scrap","materials":[{"ingredient":{"item":"minecraft:iron_ingot"},"count":40},{"ingredient":{"tag":"minecraft:planks"},"count":28},{"ingredient":{"item":"supernatural:scrap"},"count":20},{"ingredient":{"item":"minecraft:lever"},"count":2}],"result":{"id":"supernatural:double_barrel_shotgun","count":1}}

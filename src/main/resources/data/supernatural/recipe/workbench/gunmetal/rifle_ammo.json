@@ -1,0 +1,1 @@
+{"type":"supernatural:workbench","station":"gunmetal","materials":[{"ingredient":{"item":"supernatural:gunmetal_ingot"},"count":1},{"ingredient":{"item":"minecraft:copper_ingot"},"count":3},{"ingredient":{"item":"minecraft:gunpowder"},"count":3}],"result":{"id":"supernatural:rifle_ammo","count":30}}

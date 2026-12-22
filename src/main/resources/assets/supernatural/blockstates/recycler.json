@@ -1,0 +1,8 @@
+{
+    "variants": {
+        "facing=north": { "model": "supernatural:block/recycler", "y": 0   },
+        "facing=east":  { "model": "supernatural:block/recycler", "y": 90  },
+        "facing=south": { "model": "supernatural:block/recycler", "y": 180 },
+        "facing=west":  { "model": "supernatural:block/recycler", "y": 270 }
+    }
+}
