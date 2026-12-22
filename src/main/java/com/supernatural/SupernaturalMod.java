@@ -6,6 +6,7 @@ import com.supernatural.grave.GraveManager;
 import com.supernatural.gun.GunNetworking;
 import com.supernatural.gun.ModGuns;
 import com.supernatural.item.ModItems;
+import com.supernatural.util.LightEffects;
 import com.supernatural.workshop.ModWorkshop;
 import com.supernatural.world.GraveFeature;
 import net.fabricmc.api.ModInitializer;
@@ -60,5 +61,6 @@ public class SupernaturalMod implements ModInitializer {
         ServerChunkEvents.CHUNK_LOAD.register(GraveManager::onChunkLoad);
         ServerChunkEvents.CHUNK_UNLOAD.register(GraveManager::onChunkUnload);
         ServerTickEvents.END_WORLD_TICK.register(GraveManager::onWorldTick);
+        ServerTickEvents.END_WORLD_TICK.register(LightEffects::tick);
     }
 }

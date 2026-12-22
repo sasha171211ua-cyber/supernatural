@@ -1,13 +1,12 @@
 package com.supernatural.entity;
 
+import com.supernatural.block.ModBlocks;
 import com.supernatural.ghost.GhostType;
 import com.supernatural.grave.GraveManager;
-import com.supernatural.grave.HuntRules;
 import com.supernatural.item.ModItems;
 import com.supernatural.util.LightEffects;
 import com.supernatural.util.SaltBarrier;
 import net.minecraft.entity.EntityData;
-import net.minecraft.entity.EntityStatuses;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.MovementType;
 import net.minecraft.entity.SpawnReason;
@@ -37,6 +36,8 @@ import net.minecraft.world.ServerWorldAccess;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -53,8 +54,22 @@ public class GhostEntity extends HostileEntity {
     private int hits;
     private int modeTimer;
     private int attackCd;
-    private int abilityCd = 60;
-    private int boostTicks;
+    // здібності за один бій (від початку погоні до відступу)
+    private static final int ABILITIES_MIN = 4, ABILITIES_MAX = 7;
+    private static final int CLONE_LIFE = 120; // 6 с
+    private int abilityCd = 30;
+    private int abilityUses;
+    private int dashBack;
+    private int dashTicks;
+    private int clonePlan = 2;
+    private int clonesUsed;
+    private int cloneCd = 60;
+    private UUID ownerId;
+    private final Set<BlockPos> lights = new HashSet<>();
+    private int lightScanAge = -100;
+    private static final int BLOW_CHARGE = 30, BLOW_COOLDOWN = 100;
+    private int blowCharge;
+    private int blowCd;
     private int flickerCd = 80;
     private int stuckCount;
     private double lastHomeDist = Double.MAX_VALUE;
@@ -100,9 +115,30 @@ public class GhostEntity extends HostileEntity {
         this.restPos = rest;
     }
 
-    public void makeIllusion(int life) {
+    public void makeIllusion(int life, UUID owner, UUID target) {
         this.illusion = true;
         this.illusionLife = life;
+        this.ownerId = owner;
+        this.targetId = target;
+        this.mode = Mode.CHASE;
+        this.attackCd = 15;
+    }
+
+    public boolean isIllusion() {
+        return illusion;
+    }
+
+    /** Новий бій: скидає лічильники здібностей. */
+    private void startFight() {
+        mode = Mode.CHASE;
+        abilityUses = 0;
+        abilityCd = 25 + random.nextInt(20);
+        dashBack = 0;
+        dashTicks = 0;
+        clonesUsed = 0;
+        clonePlan = 1 + random.nextInt(3); // 1–3
+        cloneCd = 60 + random.nextInt(60);
+        flickerCd = Math.min(flickerCd, 10);
     }
 
     @Nullable
@@ -203,9 +239,12 @@ public class GhostEntity extends HostileEntity {
         if (now - lastHitTime < 14) return false; // ~0.7 с: захист від повторної обробки удару
         lastHitTime = now;
         hits++;
+        // короткий бій: здібності встигають спрацювати щонайменше ABILITIES_MIN разів до відступу
+        if (abilityUses < ABILITIES_MIN * (hits + 1) / t.hitsToRetreat) abilityCd = Math.min(abilityCd, 4);
+        if (t == GhostType.ANCIENT && clonesUsed == 0 && hits >= 3) cloneCd = 0;
         takeKnockback(0.15, p.getX() - getX(), p.getZ() - getZ());
         setHealth(Math.max(1.0f, getMaxHealth() * (1.0f - hits / (float) t.hitsToRetreat)));
-                sw.sendEntityStatus(this, (byte) 2);
+        sw.sendEntityStatus(this, (byte) 2);
         playSound(SoundEvents.ENTITY_VEX_HURT, 1.0f, 0.8f);
         if (hits >= t.hitsToRetreat) {
             mode = Mode.RETREAT;
@@ -251,7 +290,7 @@ public class GhostEntity extends HostileEntity {
         GhostType t = getGhostType();
         if (attackCd > 0) attackCd--;
         if (abilityCd > 0) abilityCd--;
-        if (boostTicks > 0) boostTicks--;
+        if (cloneCd > 0) cloneCd--;
 
         if (!registered) {
             registered = true;
@@ -261,21 +300,13 @@ public class GhostEntity extends HostileEntity {
             }
         }
         if (illusion) {
-            setVelocity(Vec3d.ZERO);
-            if (--illusionLife <= 0) {
-                sw.spawnParticles(ParticleTypes.POOF, getX(), getY() + 1, getZ(), 10, 0.3, 0.5, 0.3, 0.02);
-                discard();
-            }
+            cloneTick(sw, t);
             return;
         }
         if (hasGrave && age % 20 == 0) GraveManager.touch(sw, graveKey, getUuid());
 
         ambient(sw, t);
-        if (mode != Mode.DYING && t.hostile() && --flickerCd <= 0) {
-            flickerCd = 20 * (t.flickerMinSec + random.nextInt(t.flickerMaxSec - t.flickerMinSec + 1));
-            if (sw.getClosestPlayer(this, 48.0) != null) LightEffects.run(sw, this, t, false);
-        }
-
+        if (mode != Mode.DYING && t.hostile() && --flickerCd <= 0) lights(sw, t);
         switch (mode) {
             case IDLE -> idle(sw, t);
             case CHASE -> chase(sw, t);
@@ -288,6 +319,24 @@ public class GhostEntity extends HostileEntity {
             }
             case DYING -> dying(sw, t);
         }
+    }
+
+    /** Лампи навколо привида й гравця мерехтять увесь бій (і під час відступу), аж до перемоги. */
+    private void lights(ServerWorld sw, GhostType t) {
+        ServerPlayerEntity p = mode == Mode.IDLE || mode == Mode.RETURN ? null : targetPlayer(sw);
+        if (p == null) { // спокійний привид: зрідка блимне кілька ламп
+            flickerCd = 20 * (t.flickerMinSec + random.nextInt(t.flickerMaxSec - t.flickerMinSec + 1));
+            if (sw.getClosestPlayer(this, 48.0) != null) LightEffects.run(sw, this, t, false);
+            return;
+        }
+        if (age - lightScanAge >= 40) {
+            lightScanAge = age;
+            lights.clear();
+            LightEffects.scan(sw, getBlockPos(), lights);
+            LightEffects.scan(sw, p.getBlockPos(), lights);
+        }
+        LightEffects.flicker(sw, lights, t);
+        flickerCd = 12 + random.nextInt(5 + 3 * t.flickerMaxSec);
     }
 
     private void ambient(ServerWorld sw, GhostType t) {
@@ -319,11 +368,10 @@ public class GhostEntity extends HostileEntity {
         }
         if (age % 10 == 0) {
             PlayerEntity pl = sw.getClosestPlayer(getX(), getY(), getZ(), t.detect,
-                    e -> e instanceof ServerPlayerEntity sp2 && sp2.isAlive() && !sp2.isSpectator()
-                            && HuntRules.isActive(sp2));
+                    e -> e instanceof ServerPlayerEntity sp2 && sp2.isAlive() && !sp2.isSpectator());
             if (pl != null) {
                 targetId = pl.getUuid();
-                mode = Mode.CHASE;
+                startFight();
                 attackCd = 20;
             }
         }
@@ -353,37 +401,104 @@ public class GhostEntity extends HostileEntity {
 
     private void chase(ServerWorld sw, GhostType t) {
         ServerPlayerEntity p = targetPlayer(sw);
-        if (p == null || !HuntRules.isActive(p)) { // гравець загинув / пішов / інший вимір
+        if (p == null) { // гравець загинув / пішов / інший вимір
             targetId = null;
             setAttacking(false);
             mode = Mode.RETURN;
             return;
         }
-        Vec3d to = p.getPos().add(0, p.getHeight() * 0.5, 0);
-        Vec3d from = getPos().add(0, getHeight() * 0.5, 0);
-        Vec3d d = to.subtract(from);
-        double dist = d.length();
+        double dist = distanceToTarget(p);
+        if (dist > 90 && age % 40 == 0) catchUp(sw, p, p.getPos().subtract(getPos())); // без підвантаження чанків
 
-        if (dist > 90 && age % 40 == 0) catchUp(sw, p, d); // переслідує на будь-якій відстані без підвантаження чанків
-
-        boolean inside = !sw.isSpaceEmpty(this);
-        boolean los = canSee(p);
-        noClip = inside || !los;
-
-        double speed = t.speed * (boostTicks > 0 ? 1.4 : 1.0);
-        if (dist > 1.6) setVelocity(d.normalize().multiply(Math.min(speed, dist - 1.2)));
-        else setVelocity(Vec3d.ZERO);
-        face(d);
-        setAttacking(dist < 8);
-
-        if (dist < 2.4 && los && !noClip && attackCd <= 0) {
-            p.damage(sw.getDamageSources().mobAttack(this), (float) t.damage);
-            swingHand(Hand.MAIN_HAND);
-            attackCd = t.attackCooldown;
-        }
-        abilities(sw, t, p, dist);
+        pursue(p, t.speed);
+        if (t == GhostType.ANCIENT && blowSalt(sw, p)) return;
+        tryHit(sw, t, p, (float) t.damage);
+        abilities(sw, t, p);
     }
 
+    private double distanceToTarget(ServerPlayerEntity p) {
+        return p.getPos().add(0, p.getHeight() * 0.5, 0).distanceTo(getPos().add(0, getHeight() * 0.5, 0));
+    }
+
+    /**
+     * Рух до гравця. Привид летить крізь стіни (сіль зупиняє його в move()), але завжди вирівнюється
+     * по висоті ніг гравця: інакше він застрягав у підлозі й переставав бити.
+     */
+    private void pursue(ServerPlayerEntity p, double speed) {
+        noClip = true;
+        Vec3d d = p.getPos().subtract(getPos());
+        double h = Math.sqrt(d.x * d.x + d.z * d.z);
+        double dy = d.y + 0.03;
+        Vec3d dir = h > 1.0E-3 ? new Vec3d(d.x / h, 0, d.z / h) : Vec3d.ZERO;
+        Vec3d v;
+        if (dashBack > 0) { // замах: відскок назад перед ривком
+            v = dir.multiply(-0.5).add(0, MathHelper.clamp(dy, -speed, speed), 0);
+            if (--dashBack == 0) dashTicks = 20;
+        } else {
+            if (dashTicks > 0) {
+                dashTicks--;
+                speed *= 2.4;
+                if (h < 1.6) dashTicks = 0;
+            }
+            double stand = canSee(p) ? 1.2 : 0.3; // не видно гравця: виходимо зі стіни впритул
+            v = dir.multiply(Math.max(0, h - stand)).add(0, dy, 0);
+            double len = v.length();
+            if (len > speed) v = v.multiply(speed / len);
+        }
+        setVelocity(v);
+        face(d);
+        setAttacking(h < 8);
+    }
+
+    private void tryHit(ServerWorld sw, GhostType t, ServerPlayerEntity p, float damage) {
+        if (attackCd > 0 || dashBack > 0 || distanceToTarget(p) >= 2.4 || !canSee(p)) return;
+        if (SaltBarrier.between(sw, getPos(), p.getPos()) != null) return; // сіль захищає і від удару
+        p.damage(sw.getDamageSources().mobAttack(this), damage);
+        swingHand(Hand.MAIN_HAND);
+        attackCd = t.attackCooldown;
+    }
+
+    // ---------- Давній здуває сіль ----------
+    /** Якщо сіль перегороджує шлях: 1.5 с набирає подих (видно й чути), тоді здуває її в радіусі 1 блока. true = зараз зайнятий. */
+    private boolean blowSalt(ServerWorld sw, ServerPlayerEntity p) {
+        if (blowCd > 0) {
+            blowCd--;
+            return false;
+        }
+        BlockPos salt = SaltBarrier.between(sw, getPos(), p.getPos());
+        if (salt == null || Vec3d.ofCenter(salt).distanceTo(getPos()) > 4) {
+            blowCharge = 0;
+            return false;
+        }
+        setVelocity(Vec3d.ZERO);
+        if (blowCharge++ == 0) playSound(SoundEvents.ENTITY_VEX_CHARGE, 1.0f, 0.5f);
+        sw.spawnParticles(ParticleTypes.CLOUD, getX(), getY() + 1.3, getZ(), 2, 0.4, 0.3, 0.4, 0.01);
+        if (blowCharge < BLOW_CHARGE) return true;
+        blowCharge = 0;
+        blowCd = BLOW_COOLDOWN;
+        for (BlockPos b : BlockPos.iterate(salt.add(-1, -1, -1), salt.add(1, 1, 1))) {
+            if (sw.getBlockState(b).isOf(ModBlocks.SALT_LINE)) {
+                sw.spawnParticles(ParticleTypes.CLOUD, b.getX() + 0.5, b.getY() + 0.2, b.getZ() + 0.5, 6, 0.3, 0.1, 0.3, 0.08);
+                sw.breakBlock(b, true); // сіль розлітається предметами: її можна підібрати
+            }
+        }
+        playSound(SoundEvents.ENTITY_ENDER_DRAGON_FLAP, 1.2f, 0.7f);
+        return true;
+    }
+
+    // ---------- клон Давнього ----------
+    private void cloneTick(ServerWorld sw, GhostType t) {
+        ServerPlayerEntity p = targetPlayer(sw);
+        boolean ownerFights = ownerId != null && sw.getEntity(ownerId) instanceof GhostEntity o && o.mode == Mode.CHASE;
+        if (p == null || !ownerFights || --illusionLife <= 0) {
+            sw.spawnParticles(ParticleTypes.POOF, getX(), getY() + 1, getZ(), 10, 0.3, 0.5, 0.3, 0.02);
+            discard();
+            return;
+        }
+        ambient(sw, t);
+        pursue(p, t.speed);
+        tryHit(sw, t, p, (float) t.damage * 0.5f);
+    }
     private void face(Vec3d d) {
         float yaw = (float) (MathHelper.atan2(d.z, d.x) * 57.29577951308232) - 90.0f;
         setYaw(yaw);
@@ -402,6 +517,12 @@ public class GhostEntity extends HostileEntity {
             refreshPositionAndAngles(c.x, bp.getY(), c.z, getYaw(), 0);
             return;
         }
+    }
+
+    /** Місце для появи: спершу лише вільне, а якщо тісно — можна й у стіні (привид з неї вийде), але не на солі. */
+    private boolean canAppear(ServerWorld sw, BlockPos bp, boolean insideBlocks) {
+        if (!insideBlocks) return safe(sw, bp);
+        return sw.isChunkLoaded(bp) && !SaltBarrier.columnHasSalt(sw, bp.getX(), bp.getY(), bp.getZ());
     }
 
     private boolean safe(ServerWorld sw, BlockPos bp) {
@@ -453,18 +574,18 @@ public class GhostEntity extends HostileEntity {
             mode = Mode.IDLE;
             return;
         }
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 20; i++) {
             double ang = random.nextDouble() * Math.PI * 2;
             double r = 4 + random.nextDouble() * 3;
             Vec3d c = p.getPos().add(Math.cos(ang) * r, 0, Math.sin(ang) * r);
             BlockPos bp = BlockPos.ofFloored(c.x, p.getY(), c.z);
-            if (!safe(sw, bp)) continue;
+            if (!canAppear(sw, bp, i >= 12)) continue;
             if (SaltBarrier.crosses(sw, p.getPos(), c)) continue; // не з'являтися за лінією солі
             refreshPositionAndAngles(c.x, bp.getY(), c.z, getYaw(), 0);
             sw.spawnParticles(ParticleTypes.SOUL, c.x, bp.getY() + 1, c.z, 15, 0.3, 0.6, 0.3, 0.02);
             hits = 0;
             setHealth(getMaxHealth());
-            mode = Mode.CHASE;
+            startFight();
             attackCd = 16; // 0.8 с
             return;
         }
@@ -472,97 +593,94 @@ public class GhostEntity extends HostileEntity {
     }
 
     // ---------- здібності ----------
-    private void abilities(ServerWorld sw, GhostType t, ServerPlayerEntity p, double dist) {
-        if (age % 10 != 0 || abilityCd > 0) return;
-        switch (t) {
-            case EVIL -> {
-                if (dist > 5 && random.nextFloat() < 0.25f) {
-                    boostTicks = 40;
-                    abilityCd = 160;
-                }
+    private void abilities(ServerWorld sw, GhostType t, ServerPlayerEntity p) {
+        double dist = distanceToTarget(p);
+        if (dist > 40) return;
+        if (t == GhostType.ANCIENT && clonesUsed < clonePlan && cloneCd <= 0) {
+            if (spawnIllusion(sw, p)) {
+                clonesUsed++;
+                cloneCd = 160 + random.nextInt(100);
+            } else {
+                cloneCd = 20;
             }
-            case STRONG -> {
-                if (dist > 5 && dist < 30 && random.nextFloat() < 0.60f) {
-                    LightEffects.run(sw, this, t, false);
-                    if (teleportBehind(sw, p)) {
-                        abilityCd = 160 + random.nextInt(81);
-                        attackCd = Math.max(attackCd, 12);
-                    } else {
-                        abilityCd = 40;
-                    }
-                }
+        }
+        if (abilityCd > 0 || abilityUses >= ABILITIES_MAX) return;
+        boolean used = switch (t) {
+            case EVIL -> dash(sw, p, dist);
+            case STRONG, ANCIENT, CURSED -> teleport(sw, p);
+            default -> false;
+        };
+        if (!used) {
+            abilityCd = 20;
+            return;
+        }
+        abilityUses++;
+        abilityCd = 55 + abilityUses * 25 + random.nextInt(15); // що довший бій, то більше разів (до ABILITIES_MAX)
+        if (t == GhostType.CURSED) {
+            p.addStatusEffect(new StatusEffectInstance(StatusEffects.NAUSEA, 20 + random.nextInt(21), 0, false, false));
+            if (random.nextFloat() < 0.30f) {
+                p.addStatusEffect(new StatusEffectInstance(StatusEffects.DARKNESS, 20, 0, false, false));
+                LightEffects.run(sw, this, t, true);
             }
-            case ANCIENT -> {
-                if (dist > 4 && dist < 40) {
-                    LightEffects.run(sw, this, t, false);
-                    if (teleportBehind(sw, p)) {
-                        abilityCd = 120 + random.nextInt(81);
-                        attackCd = Math.max(attackCd, 8 + random.nextInt(7));
-                        if (random.nextFloat() < 0.25f) spawnIllusion(sw, p);
-                    } else {
-                        abilityCd = 40;
-                    }
-                }
-            }
-            case CURSED -> {
-                if (dist > 4 && dist < 40) {
-                    if (teleportBehind(sw, p)) {
-                        abilityCd = 200 + random.nextInt(81);
-                        attackCd = Math.max(attackCd, 10);
-                        p.addStatusEffect(new StatusEffectInstance(StatusEffects.NAUSEA, 20 + random.nextInt(21), 0, false, false));
-                        if (random.nextFloat() < 0.30f) {
-                            p.addStatusEffect(new StatusEffectInstance(StatusEffects.DARKNESS, 20, 0, false, false));
-                            LightEffects.run(sw, this, t, true);
-                        }
-                    } else {
-                        abilityCd = 40;
-                    }
-                }
-            }
-            default -> { }
         }
     }
 
-    private boolean teleportBehind(ServerWorld sw, ServerPlayerEntity p) {
+    /** Ривок Злого: здалеку одразу кидається, зблизька спершу відскакує. */
+    private boolean dash(ServerWorld sw, ServerPlayerEntity p, double dist) {
+        if (SaltBarrier.between(sw, getPos(), p.getPos()) != null) return false;
+        if (dist > 5) dashTicks = 30;
+        else dashBack = 8;
+        attackCd = Math.min(attackCd, 6);
+        sw.spawnParticles(ParticleTypes.LARGE_SMOKE, getX(), getY() + 1, getZ(), 15, 0.3, 0.5, 0.3, 0.05);
+        playSound(SoundEvents.ENTITY_VEX_CHARGE, 1.0f, 0.7f);
+        return true;
+    }
+
+    /** Телепорт за спину; якщо там немає місця — з будь-якого боку гравця. */
+    private boolean teleport(ServerWorld sw, ServerPlayerEntity p) {
         Vec3d look = p.getRotationVec(1.0f);
-        Vec3d flat = new Vec3d(look.x, 0, look.z);
-        flat = flat.lengthSquared() < 1.0E-4 ? new Vec3d(0, 0, 1) : flat.normalize();
-        for (int i = 0; i < 8; i++) {
-            double ang = (random.nextDouble() - 0.5) * 0.8;
-            double cos = Math.cos(ang), sin = Math.sin(ang);
-            Vec3d dir = new Vec3d(flat.x * cos - flat.z * sin, 0, flat.x * sin + flat.z * cos);
-            double r = 2 + random.nextDouble() * 2;
-            Vec3d c = p.getPos().subtract(dir.multiply(r));
+        double behind = look.x * look.x + look.z * look.z < 1.0E-4 ? 0 : Math.atan2(-look.z, -look.x);
+        for (int i = 0; i < 28; i++) {
+            double ang = i < 8 ? behind + (random.nextDouble() - 0.5) * 0.8 : random.nextDouble() * Math.PI * 2;
+            double r = 2 + random.nextDouble() * 1.5;
+            Vec3d c = p.getPos().add(Math.cos(ang) * r, 0, Math.sin(ang) * r);
             BlockPos bp = BlockPos.ofFloored(c.x, p.getY(), c.z);
-            if (!safe(sw, bp)) continue;
+            if (!canAppear(sw, bp, i >= 20)) continue;
             if (SaltBarrier.crosses(sw, getPos(), c)) continue;
             sw.spawnParticles(ParticleTypes.PORTAL, getX(), getY() + 1, getZ(), 20, 0.3, 0.6, 0.3, 0.2);
-            refreshPositionAndAngles(c.x, bp.getY(), c.z, getYaw(), 0);
-            sw.spawnParticles(ParticleTypes.PORTAL, c.x, bp.getY() + 1, c.z, 20, 0.3, 0.6, 0.3, 0.2);
+            refreshPositionAndAngles(c.x, p.getY() + 0.03, c.z, getYaw(), 0);
+            sw.spawnParticles(ParticleTypes.PORTAL, c.x, p.getY() + 1, c.z, 20, 0.3, 0.6, 0.3, 0.2);
             playSound(SoundEvents.ENTITY_ENDERMAN_TELEPORT, 0.6f, 0.6f);
+            attackCd = Math.max(attackCd, 10); // пів секунди, щоб гравець устиг відреагувати
             return true;
         }
         return false;
     }
 
-    private void spawnIllusion(ServerWorld sw, ServerPlayerEntity p) {
-        GhostEntity c = ModEntities.GHOST.create(sw);
-        if (c == null) return;
-        c.setGhostType(getGhostType());
-        c.makeIllusion(40); // 2 с
-        double ang = random.nextDouble() * Math.PI * 2;
-        Vec3d pos = p.getPos().add(Math.cos(ang) * 4, 0, Math.sin(ang) * 4);
-        BlockPos bp = BlockPos.ofFloored(pos.x, p.getY(), pos.z);
-        if (!safe(sw, bp) || SaltBarrier.crosses(sw, p.getPos(), pos)) return;
-        c.refreshPositionAndAngles(pos.x, bp.getY(), pos.z, getYaw(), 0);
-        sw.spawnEntity(c);
+    private boolean spawnIllusion(ServerWorld sw, ServerPlayerEntity p) {
+        for (int i = 0; i < 16; i++) {
+            double ang = random.nextDouble() * Math.PI * 2;
+            double r = 2.5 + random.nextDouble() * 2;
+            Vec3d c = p.getPos().add(Math.cos(ang) * r, 0, Math.sin(ang) * r);
+            BlockPos bp = BlockPos.ofFloored(c.x, p.getY(), c.z);
+            if (!canAppear(sw, bp, i >= 10)) continue;
+            if (SaltBarrier.crosses(sw, getPos(), c) || SaltBarrier.crosses(sw, p.getPos(), c)) continue;
+            GhostEntity g = ModEntities.GHOST.create(sw);
+            if (g == null) return false;
+            g.setGhostType(getGhostType());
+            g.makeIllusion(CLONE_LIFE, getUuid(), p.getUuid());
+            g.refreshPositionAndAngles(c.x, p.getY() + 0.03, c.z, getYaw(), 0);
+            sw.spawnParticles(ParticleTypes.POOF, c.x, p.getY() + 1, c.z, 12, 0.3, 0.5, 0.3, 0.02);
+            return sw.spawnEntity(g);
+        }
+        return false;
     }
-
     // ---------- остаточне знищення ----------
     public void beginDestruction(ServerPlayerEntity p) {
         mode = Mode.DYING;
         modeTimer = 0;
         rewardTo = p.getUuid();
+        if (getWorld() instanceof ServerWorld sw) LightEffects.restoreAll(sw); // перемога: лампи більше не блимають
         setAttacking(false);
         setVelocity(Vec3d.ZERO);
         noClip = true;
