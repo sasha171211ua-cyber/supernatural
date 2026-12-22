@@ -1,0 +1,23 @@
+name: apply-update
+on:
+  push:
+    branches: [jeg-crafting]
+    paths: ['update-8.zip']
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          unzip -q -o update-8.zip
+          rm update-8.zip
+          rm -f src/main/resources/assets/supernatural/models/block/salt_line.json
+          rm -f src/main/resources/assets/supernatural/textures/block/salt_line.png
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git status --short
+          git commit -m 'New ghost model and animations, vanishing graves, salt and remains'
+          git push
