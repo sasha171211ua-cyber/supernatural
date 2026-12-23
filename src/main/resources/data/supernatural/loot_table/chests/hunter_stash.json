@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {"rolls": 1, "entries": [
+      {"type": "minecraft:loot_table", "value": "supernatural:chests/stash_pistol", "weight": 40},
+      {"type": "minecraft:loot_table", "value": "supernatural:chests/stash_handmade", "weight": 30},
+      {"type": "minecraft:loot_table", "value": "supernatural:chests/stash_shotgun", "weight": 15},
+      {"type": "minecraft:loot_table", "value": "supernatural:chests/stash_rifle", "weight": 13},
+      {"type": "minecraft:loot_table", "value": "supernatural:chests/stash_spectre", "weight": 2}
+    ]},
+    {"rolls": 1, "entries": [
+      {"type": "minecraft:item", "name": "supernatural:salt", "functions": [{"function": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 6, "max": 16}}]}
+    ]},
+    {"rolls": 1, "conditions": [{"condition": "minecraft:random_chance", "chance": 0.3}], "entries": [
+      {"type": "minecraft:item", "name": "supernatural:iron_poker"}
+    ]},
+    {"rolls": 1, "conditions": [{"condition": "minecraft:random_chance", "chance": 0.05}], "entries": [
+      {"type": "minecraft:item", "name": "supernatural:ghost_shard"}
+    ]}
+  ]
+}

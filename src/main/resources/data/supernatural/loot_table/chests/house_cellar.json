@@ -1,0 +1,32 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {"rolls": 1, "entries": [
+      {"type": "minecraft:item", "name": "supernatural:ectoplasm", "functions": [{"function": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 2, "max": 5}}]}
+    ]},
+    {"rolls": 1, "conditions": [{"condition": "minecraft:random_chance", "chance": 0.6}], "entries": [
+      {"type": "minecraft:item", "name": "minecraft:gold_ingot", "functions": [{"function": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 2, "max": 6}}]}
+    ]},
+    {"rolls": 1, "conditions": [{"condition": "minecraft:random_chance", "chance": 0.4}], "entries": [
+      {"type": "minecraft:item", "name": "minecraft:emerald", "functions": [{"function": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 1, "max": 4}}]}
+    ]},
+    {"rolls": 1, "conditions": [{"condition": "minecraft:random_chance", "chance": 0.35}], "entries": [
+      {"type": "minecraft:item", "name": "supernatural:revolver", "weight": 25},
+      {"type": "minecraft:item", "name": "supernatural:semi_auto_pistol", "weight": 20},
+      {"type": "minecraft:item", "name": "supernatural:double_barrel_shotgun", "weight": 20},
+      {"type": "minecraft:item", "name": "supernatural:pump_shotgun", "weight": 14},
+      {"type": "minecraft:item", "name": "supernatural:bolt_action_rifle", "weight": 12},
+      {"type": "minecraft:item", "name": "supernatural:combat_pistol", "weight": 6},
+      {"type": "minecraft:item", "name": "supernatural:infantry_rifle", "weight": 3}
+    ]},
+    {"rolls": 1, "conditions": [{"condition": "minecraft:random_chance", "chance": 0.15}], "entries": [
+      {"type": "minecraft:item", "name": "minecraft:diamond", "functions": [{"function": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 1, "max": 2}}]}
+    ]},
+    {"rolls": 1, "conditions": [{"condition": "minecraft:random_chance", "chance": 0.1}], "entries": [
+      {"type": "minecraft:item", "name": "minecraft:golden_apple"}
+    ]},
+    {"rolls": 1, "conditions": [{"condition": "minecraft:random_chance", "chance": 0.1}], "entries": [
+      {"type": "minecraft:item", "name": "supernatural:ghost_shard"}
+    ]}
+  ]
+}

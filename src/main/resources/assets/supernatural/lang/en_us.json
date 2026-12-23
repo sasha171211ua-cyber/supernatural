@@ -118,5 +118,16 @@
   "message.supernatural.remains.salt": "Salt on the remains: %s of %s",
   "message.supernatural.remains.salted": "Enough salt: light the remains with flint and steel",
   "message.supernatural.remains.need_salt": "The remains will not burn without salt (%s of %s). Throw salt on them",
-  "tooltip.supernatural.gun.pierce": "Pierces 1 solid block"
+  "tooltip.supernatural.gun.pierce": "Pierces 1 solid block",
+  "item.supernatural.colt": "The Colt",
+  "tooltip.supernatural.gun.colt": "Kills any ghost with a single shot",
+  "tooltip.supernatural.gun.controls_reload": "RMB to shoot, R to reload",
+  "site.supernatural.rest": "Here lies\n%s",
+  "message.supernatural.cellar.locked": "The hatch slammed shut! Salt the remains and burn them to get out",
+  "message.supernatural.cellar.open": "The hatch has opened",
+  "message.supernatural.cellar.chest": "The lid will not budge until the ghost is defeated",
+  "book.supernatural.hunter": "Hunter's Journal",
+  "book.supernatural.hunter.1": "Day one.\n\nMusic plays in this house, though there is nobody to play it. The closer I get to the cellar, the louder and faster it is.\n\nThe candles went out as I walked in.",
+  "book.supernatural.hunter.2": "Day two.\n\nThe remains are in the cellar. Go down, and the hatch slams shut. Neither axe nor pickaxe can break it.\n\nI left salt and a flint and steel in the barrel below.",
+  "book.supernatural.hunter.3": "Remember, if you are reading this:\n\n1. Throw five pinches of salt on the remains.\n2. Set them on fire.\n3. Hold the ghost off with an iron poker until they burn.\n\nOnly then will the hatch open."
 }

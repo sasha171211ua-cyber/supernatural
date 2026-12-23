@@ -7,9 +7,11 @@ import com.supernatural.grave.GraveManager;
 import com.supernatural.gun.GunNetworking;
 import com.supernatural.gun.ModGuns;
 import com.supernatural.item.ModItems;
+import com.supernatural.site.Sites;
 import com.supernatural.util.LightEffects;
 import com.supernatural.workshop.ModWorkshop;
 import com.supernatural.world.GraveFeature;
+import com.supernatural.world.VillageGraves;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
@@ -38,6 +40,9 @@ public class SupernaturalMod implements ModInitializer {
     public static final Feature<DefaultFeatureConfig> GRAVE_FEATURE =
             Registry.register(Registries.FEATURE, id("grave"), new GraveFeature());
 
+    public static final Feature<DefaultFeatureConfig> VILLAGE_GRAVES =
+            Registry.register(Registries.FEATURE, id("village_graves"), new VillageGraves());
+
     private static RegistryKey<PlacedFeature> placed(String name) {
         return RegistryKey.of(RegistryKeys.PLACED_FEATURE, id(name));
     }
@@ -60,6 +65,13 @@ public class SupernaturalMod implements ModInitializer {
         // Могили: у підземеллях усього Верхнього світу
         BiomeModifications.addFeature(BiomeSelectors.foundInOverworld(),
                 GenerationStep.Feature.UNDERGROUND_STRUCTURES, placed("grave_underground"));
+
+        // Занедбані села: 1–5 могил просто неба (після будівель того самого етапу)
+        BiomeModifications.addFeature(BiomeSelectors.foundInOverworld(),
+                GenerationStep.Feature.SURFACE_STRUCTURES, placed("village_graves"));
+
+        // Кладовища й занедбані будинки
+        Sites.register();
 
         // гра скидає відкат ще до того, як удар дійде до цілі, тому запам'ятовуємо його тут
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {

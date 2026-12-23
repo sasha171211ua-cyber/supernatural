@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {"rolls": 1, "entries": [
+      {"type": "minecraft:item", "name": "supernatural:revolver", "weight": 40},
+      {"type": "minecraft:item", "name": "supernatural:semi_auto_pistol", "weight": 30},
+      {"type": "minecraft:item", "name": "supernatural:custom_smg", "weight": 20},
+      {"type": "minecraft:item", "name": "supernatural:combat_pistol", "weight": 10}
+    ]},
+    {"rolls": 1, "entries": [
+      {"type": "minecraft:item", "name": "supernatural:pistol_ammo", "functions": [{"function": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 8, "max": 24}}]}
+    ]},
+    {"rolls": 1, "entries": [
+      {"type": "minecraft:item", "name": "supernatural:salt_pistol_ammo", "functions": [{"function": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 4, "max": 12}}]}
+    ]}
+  ]
+}

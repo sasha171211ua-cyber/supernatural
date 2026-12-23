@@ -1,6 +1,7 @@
 package com.supernatural.gun;
 
 import com.supernatural.entity.GhostEntity;
+import com.supernatural.entity.GhostSounds;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.NbtComponent;
@@ -9,6 +10,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.tooltip.TooltipType;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.entity.projectile.ProjectileUtil;
 import net.minecraft.registry.Registries;
@@ -48,7 +50,9 @@ public class GunItem extends Item {
 
     // ---------- дані зброї ----------
     public static int getAmmo(ItemStack s) {
-        return s.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT).copyNbt().getInt("Ammo");
+        NbtCompound nbt = s.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT).copyNbt();
+        if (!nbt.contains("Ammo") && s.getItem() instanceof GunItem g && !g.gun.needsAmmo()) return g.gun.capacity; // Кольт одразу заряджений
+        return nbt.getInt("Ammo");
     }
 
     public static void setAmmo(ItemStack s, int n) {
@@ -138,7 +142,9 @@ public class GunItem extends Item {
 
             if (ehr != null) {
                 Entity target = ehr.getEntity();
-                if (salt && target instanceof GhostEntity g) {
+                if (gun == GunType.COLT && target instanceof GhostEntity g) {
+                    g.banish(p);
+                } else if (salt && target instanceof GhostEntity g) {
                     ghosts.merge(g, 1, Integer::sum);
                 } else {
                     // Як в оригіналі: кулі ігнорують паузу невразливості, інакше зараховується лише перша дробина
@@ -161,6 +167,7 @@ public class GunItem extends Item {
         sw.spawnParticles(ParticleTypes.SMOKE, muzzle.x, muzzle.y - 0.1, muzzle.z, 3, 0.04, 0.04, 0.04, 0.01);
         sw.spawnParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y - 0.1, muzzle.z, 1, 0.02, 0.02, 0.02, 0.0);
         sw.playSound(null, p.getX(), p.getY(), p.getZ(), ModGuns.fireSound(gun), SoundCategory.PLAYERS, 1.2f, 1.0f);
+        if (gun == GunType.COLT) GhostSounds.one(sw, p.getX(), p.getEyeY(), p.getZ(), "entity.firework_rocket.large_blast", 2.5f, 0.6f);
         ServerPlayNetworking.send(p, new GunNetworking.RecoilPayload(gun.recoilAngle * 0.5f));
         p.sendMessage(ammoText(stack), true);
     }
@@ -194,7 +201,7 @@ public class GunItem extends Item {
         if (getReloadEnd(stack) > 0) return;
         if (getAmmo(stack) >= gun.capacity) return;
         boolean salt = isSalt(stack);
-        if (!p.isCreative() && countAmmo(p, salt) <= 0) {
+        if (gun.needsAmmo() && !p.isCreative() && countAmmo(p, salt) <= 0) {
             String hint = countAmmo(p, !salt) <= 0 ? "no_ammo" : salt ? "only_normal" : "only_salt";
             p.sendMessage(Text.translatable("message.supernatural.gun." + hint), true);
             return;
@@ -206,7 +213,7 @@ public class GunItem extends Item {
 
     /** V: повертає набої з магазину в інвентар і заряджає інший тип. */
     public void switchAmmo(ServerWorld sw, ServerPlayerEntity p, ItemStack stack) {
-        if (getReloadEnd(stack) > 0) return;
+        if (getReloadEnd(stack) > 0 || !gun.needsAmmo()) return;
         boolean salt = isSalt(stack);
         if (!p.isCreative()) {
             if (countAmmo(p, !salt) <= 0) {
@@ -243,7 +250,7 @@ public class GunItem extends Item {
 
         int need = gun.capacity - getAmmo(stack);
         int taken = 0;
-        if (p.isCreative()) {
+        if (p.isCreative() || !gun.needsAmmo()) {
             taken = need;
         } else {
             Item ammo = ammoItem(isSalt(stack));
@@ -265,6 +272,11 @@ public class GunItem extends Item {
     @Override
     public void appendTooltip(ItemStack stack, Item.TooltipContext context, List<Text> tooltip, TooltipType type) {
         tooltip.add(Text.translatable("tooltip.supernatural.gun.ammo", getAmmo(stack), gun.capacity));
+        if (!gun.needsAmmo()) {
+            tooltip.add(Text.translatable("tooltip.supernatural.gun.colt"));
+            tooltip.add(Text.translatable("tooltip.supernatural.gun.controls_reload"));
+            return;
+        }
         tooltip.add(Text.translatable("tooltip.supernatural.gun.uses", Text.translatable("item.supernatural." + gun.ammoId(isSalt(stack)))));
         if (isSalt(stack)) tooltip.add(Text.translatable("tooltip.supernatural.gun.salt_power", String.valueOf(gun.saltPower)));
         if (gun.piercesBlock()) tooltip.add(Text.translatable("tooltip.supernatural.gun.pierce"));

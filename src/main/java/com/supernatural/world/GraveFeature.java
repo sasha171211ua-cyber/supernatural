@@ -3,6 +3,7 @@ package com.supernatural.world;
 import com.supernatural.SupernaturalMod;
 import com.supernatural.block.ModBlocks;
 import com.supernatural.block.RemainsBlock;
+import com.supernatural.block.TombstoneBlock;
 import com.supernatural.ghost.GhostType;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -55,7 +56,7 @@ public class GraveFeature extends Feature<DefaultFeatureConfig> {
         super(DefaultFeatureConfig.CODEC);
     }
 
-    private static GhostType pick(Random r) {
+    public static GhostType pick(Random r) {
         int roll = r.nextInt(100);
         int sum = 0;
         for (int i = 0; i < WEIGHTS.length; i++) {
@@ -112,7 +113,8 @@ public class GraveFeature extends Feature<DefaultFeatureConfig> {
         BlockPos second = remains.offset(Direction.Type.HORIZONTAL.random(r));
         if (!w.getFluidState(second).isEmpty() || !w.getFluidState(second.down()).isEmpty()) return false;
 
-        set(w, o, tombstoneFor(w, o).getDefaultState());
+        set(w, o, tombstoneFor(w, o).getDefaultState()
+                .with(TombstoneBlock.FACING, Direction.Type.HORIZONTAL.random(r)));
         set(w, remains, ModBlocks.remainsOf(type).getDefaultState());
         set(w, second, ModBlocks.BURIAL_URN.getDefaultState());
         set(w, remains.down(), floorFor(type));

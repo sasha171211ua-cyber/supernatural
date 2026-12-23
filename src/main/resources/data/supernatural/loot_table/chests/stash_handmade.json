@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {"rolls": 1, "entries": [
+      {"type": "minecraft:item", "name": "supernatural:waterpipe_shotgun", "weight": 70},
+      {"type": "minecraft:item", "name": "supernatural:double_barrel_shotgun", "weight": 30}
+    ]},
+    {"rolls": 1, "entries": [
+      {"type": "minecraft:item", "name": "supernatural:handmade_shell", "functions": [{"function": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 8, "max": 24}}]}
+    ]},
+    {"rolls": 1, "entries": [
+      {"type": "minecraft:item", "name": "supernatural:salt_handmade_shell", "functions": [{"function": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 4, "max": 12}}]}
+    ]}
+  ]
+}

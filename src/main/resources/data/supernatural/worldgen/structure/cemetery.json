@@ -1,0 +1,8 @@
+{
+  "type": "supernatural:site",
+  "house": false,
+  "biomes": "#supernatural:has_structure/cemetery",
+  "spawn_overrides": {},
+  "step": "top_layer_modification",
+  "terrain_adaptation": "beard_thin"
+}

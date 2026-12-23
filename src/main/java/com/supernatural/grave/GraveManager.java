@@ -9,6 +9,7 @@ import com.supernatural.entity.GhostSounds;
 import com.supernatural.entity.ModEntities;
 import com.supernatural.ghost.GhostType;
 import com.supernatural.item.ModItems;
+import com.supernatural.site.Sites;
 import com.supernatural.util.LightEffects;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -163,6 +164,17 @@ public final class GraveManager {
         }
     }
 
+    /** Привид цих останків; якщо він ще спить — з'являється одразу. null — захоронення вже немає. */
+    public static GhostEntity rouse(ServerWorld sw, BlockPos pos) {
+        if (!(sw.getBlockState(pos).getBlock() instanceof RemainsBlock rb)) return null;
+        GraveData data = data(sw);
+        GraveData.Grave g = data.getOrCreate(pos.asLong());
+        if (g.status == GraveData.DESTROYED) return null;
+        if (g.status == GraveData.SPAWNED && g.ghost != null && sw.getEntity(g.ghost) instanceof GhostEntity e) return e;
+        spawnGhost(sw, pos, rb, g, pos.asLong(), data);
+        return g.ghost != null && sw.getEntity(g.ghost) instanceof GhostEntity e ? e : null;
+    }
+
     private static void spawnGhost(ServerWorld sw, BlockPos remains, RemainsBlock rb, GraveData.Grave g,
                                    long key, GraveData data) {
         GhostEntity e = ModEntities.GHOST.create(sw);
@@ -181,6 +193,7 @@ public final class GraveManager {
         data.markDirty();
         sw.spawnParticles(ParticleTypes.SOUL, x, y + 0.5, z, 25, 0.4, 0.6, 0.4, 0.03);
         GhostSounds.play(sw, x, y, z, rb.type, GhostSounds.Cue.IDLE, 1.2f);
+        Sites.onWake(sw, remains);
     }
 
     // ---------- виклики від привида ----------
@@ -215,18 +228,10 @@ public final class GraveManager {
     }
 
     // ---------- спалювання останків ----------
-    public static void burn(ServerWorld sw, BlockPos pos, RemainsBlock rb, ServerPlayerEntity player) {
+    public static void burn(ServerWorld sw, BlockPos pos, RemainsBlock rb, ServerPlayerEntity p) {
+        if (!destroy(sw, pos)) return; // нагорода лише одна, захоронення завершується один раз
         GraveData data = data(sw);
-        long key = pos.asLong();
-        GraveData.Grave g = data.getOrCreate(key);
-        if (g.status == GraveData.DESTROYED || g.reward) return; // нагорода лише одна, захоронення завершується один раз
-        g.status = GraveData.DESTROYED;
-        g.reward = true;
-        data.markDirty();
-
-        vanish(sw, pos, CrumbleEntity.Kind.REMAINS);
-        sw.spawnParticles(ParticleTypes.FLAME, pos.getX() + 0.5, pos.getY() + 0.3, pos.getZ() + 0.5, 20, 0.3, 0.2, 0.3, 0.03);
-        sw.spawnParticles(ParticleTypes.SOUL_FIRE_FLAME, pos.getX() + 0.5, pos.getY() + 0.3, pos.getZ() + 0.5, 13, 0.3, 0.3, 0.3, 0.05);
+        GraveData.Grave g = data.getOrCreate(pos.asLong());
 
         GhostEntity ghost = null;
         if (g.ghost != null && sw.getEntity(g.ghost) instanceof GhostEntity ge) ghost = ge;
@@ -234,10 +239,25 @@ public final class GraveManager {
             ghost = ModEntities.GHOST.create(sw);
             if (ghost == null) return;
             ghost.setGhostType(rb.type);
-            ghost.refreshPositionAndAngles(player.getX(), player.getY(), player.getZ(), 0f, 0f);
+            ghost.refreshPositionAndAngles(p.getX(), p.getY(), p.getZ(), 0f, 0f);
             sw.spawnEntity(ghost);
         }
-        ghost.beginDestruction(player, pos);
+        ghost.beginDestruction(p, pos);
+    }
+
+    /** Останки зникають назавжди. false — це захоронення вже знищене. */
+    public static boolean destroy(ServerWorld sw, BlockPos pos) {
+        GraveData data = data(sw);
+        GraveData.Grave g = data.getOrCreate(pos.asLong());
+        if (g.status == GraveData.DESTROYED || g.reward) return false;
+        g.status = GraveData.DESTROYED;
+        g.reward = true;
+        data.markDirty();
+        if (!(sw.getBlockState(pos).getBlock() instanceof RemainsBlock)) return true;
+        vanish(sw, pos, CrumbleEntity.Kind.REMAINS);
+        sw.spawnParticles(ParticleTypes.FLAME, pos.getX() + 0.5, pos.getY() + 0.3, pos.getZ() + 0.5, 20, 0.3, 0.2, 0.3, 0.03);
+        sw.spawnParticles(ParticleTypes.SOUL_FIRE_FLAME, pos.getX() + 0.5, pos.getY() + 0.3, pos.getZ() + 0.5, 13, 0.3, 0.3, 0.3, 0.05);
+        return true;
     }
 
     /** Прибирає блок, а його анімацію зникнення програє CrumbleEntity. */

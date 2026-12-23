@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {"rolls": 1, "entries": [
+      {"type": "minecraft:item", "name": "supernatural:bolt_action_rifle", "weight": 65},
+      {"type": "minecraft:item", "name": "supernatural:infantry_rifle", "weight": 35}
+    ]},
+    {"rolls": 1, "entries": [
+      {"type": "minecraft:item", "name": "supernatural:rifle_ammo", "functions": [{"function": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 8, "max": 24}}]}
+    ]},
+    {"rolls": 1, "entries": [
+      {"type": "minecraft:item", "name": "supernatural:salt_rifle_ammo", "functions": [{"function": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 4, "max": 12}}]}
+    ]}
+  ]
+}

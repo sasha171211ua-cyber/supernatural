@@ -118,5 +118,16 @@
   "message.supernatural.remains.salt": "Соль на останках: %s из %s",
   "message.supernatural.remains.salted": "Соли достаточно – поджигайте останки огнивом",
   "message.supernatural.remains.need_salt": "Без соли останки не сгорят (%s из %s). Бросьте на них соль",
-  "tooltip.supernatural.gun.pierce": "Пробивает 1 твёрдый блок"
+  "tooltip.supernatural.gun.pierce": "Пробивает 1 твёрдый блок",
+  "item.supernatural.colt": "Кольт",
+  "tooltip.supernatural.gun.colt": "Убивает любое привидение одним выстрелом",
+  "tooltip.supernatural.gun.controls_reload": "ПКМ — выстрел, R — перезарядка",
+  "site.supernatural.rest": "Здесь лежит\n%s",
+  "message.supernatural.cellar.locked": "Люк захлопнулся! Чтобы выйти, посыпьте останки солью и сожгите их",
+  "message.supernatural.cellar.open": "Люк открылся",
+  "message.supernatural.cellar.chest": "Крышка не поддаётся, пока привидение не побеждено",
+  "book.supernatural.hunter": "Дневник охотника",
+  "book.supernatural.hunter.1": "День первый.\n\nВ доме играет музыка, хотя играть её некому. Чем ближе я к подвалу, тем она громче и быстрее.\n\nСвечи погасли, едва я вошёл.",
+  "book.supernatural.hunter.2": "День второй.\n\nОстанки лежат в подвале. Стоит спуститься, и люк захлопнется. Ни топор, ни кирка его не берут.\n\nВ бочке внизу я оставил соль и огниво.",
+  "book.supernatural.hunter.3": "Запомни, если читаешь это:\n\n1. Брось на останки пять щепоток соли.\n2. Подожги их.\n3. Отбивайся железной кочергой, пока не вспыхнет.\n\nТолько тогда люк откроется."
 }

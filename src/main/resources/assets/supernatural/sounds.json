@@ -229,5 +229,8 @@
     "name": "supernatural:item/infantry_rifle/ejector"
    }
   ]
- }
+ },
+ "item.colt.fire": {"sounds": [{"name": "supernatural:item/revolver/fire", "pitch": 0.7}]},
+ "item.colt.reload_start": {"sounds": [{"name": "supernatural:item/revolver/reload_bullets_out", "pitch": 0.85}]},
+ "item.colt.reload_end": {"sounds": [{"name": "supernatural:item/revolver/chamber_spin", "pitch": 0.85}]}
 }

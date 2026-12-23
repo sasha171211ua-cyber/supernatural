@@ -1,7 +1,8 @@
 {
- "variants": {
-  "": {
-   "model": "supernatural:block/tombstone_cursed"
+  "variants": {
+    "facing=south": {"model": "supernatural:block/tombstone_cursed"},
+    "facing=west": {"model": "supernatural:block/tombstone_cursed", "y": 90},
+    "facing=north": {"model": "supernatural:block/tombstone_cursed", "y": 180},
+    "facing=east": {"model": "supernatural:block/tombstone_cursed", "y": 270}
   }
- }
 }

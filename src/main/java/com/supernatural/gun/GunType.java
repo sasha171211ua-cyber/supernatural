@@ -18,7 +18,9 @@ public enum GunType {
     REPEATING_SHOTGUN("repeating_shotgun",     "shotgun_shell",  8,  25.0f, 12, 22,  8.0f, 10.0f, 16, 10, true,   60, 1.0f),
     HOLY_SHOTGUN("holy_shotgun",               "spectre_round",  8,  23.0f, 10, 14,  8.0f,  8.0f, 16, 10, true,   80, 1.25f),
     BOLT_ACTION_RIFLE("bolt_action_rifle",     "rifle_ammo",     4,  21.0f,  1, 28,  0.25f, 4.0f, 20, 10, true,  160, 1.0f),
-    INFANTRY_RIFLE("infantry_rifle",           "rifle_ammo",     8,  10.5f,  1,  3,  3.0f,  3.0f, 30, 10, false, 160, 0.5f);
+    INFANTRY_RIFLE("infantry_rifle",           "rifle_ammo",     8,  10.5f,  1,  3,  3.0f,  3.0f, 30, 10, false, 160, 0.5f),
+    /** Кольт: лише в креативі, набоїв не потребує, будь-якого привида вбиває одним влучанням. */
+    COLT("colt",                               null,             6,   5.0f,  1, 12,  1.0f,  9.0f, 20, 40, true,  160, 0);
 
     public final String id;
     public final String ammoId;
@@ -57,6 +59,11 @@ public enum GunType {
     /** Спектральні набої пролітають крізь один твердий блок. */
     public boolean piercesBlock() {
         return this == HOLY_SHOTGUN;
+    }
+
+    /** Кольт заряджається без набоїв. */
+    public boolean needsAmmo() {
+        return ammoId != null;
     }
 
     /** Ідентифікатор набою: звичайного або сольового. */

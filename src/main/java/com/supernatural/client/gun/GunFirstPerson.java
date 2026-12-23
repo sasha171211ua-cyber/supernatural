@@ -151,6 +151,7 @@ public final class GunFirstPerson {
     private static float scale(GunType gun) {
         return switch (gun) {
             case REVOLVER -> 2.0f;
+            case COLT -> 1.7f;
             case SEMI_AUTO_PISTOL, COMBAT_PISTOL -> 1.8f;
             case PUMP_SHOTGUN -> 1.65f;
             case HOLY_SHOTGUN -> 1.6f;

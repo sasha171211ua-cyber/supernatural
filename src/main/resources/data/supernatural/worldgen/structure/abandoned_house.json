@@ -1,0 +1,8 @@
+{
+  "type": "supernatural:site",
+  "house": true,
+  "biomes": "#supernatural:has_structure/abandoned_house",
+  "spawn_overrides": {},
+  "step": "top_layer_modification",
+  "terrain_adaptation": "beard_thin"
+}

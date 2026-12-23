@@ -52,7 +52,7 @@ public class ModBlocks {
             AbstractBlock.Settings.create().strength(0.5f).nonOpaque().sounds(BlockSoundGroup.STONE), URN_SHAPE));
 
     private static Block tomb(String name) {
-        return reg(name, new DecorBlock(AbstractBlock.Settings.create().strength(1.5f, 6.0f)
+        return reg(name, new TombstoneBlock(AbstractBlock.Settings.create().strength(1.5f, 6.0f)
                 .requiresTool().nonOpaque().sounds(BlockSoundGroup.STONE), TOMB_SHAPE));
     }
 

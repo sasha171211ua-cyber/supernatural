@@ -1,7 +1,8 @@
 {
- "variants": {
-  "": {
-   "model": "supernatural:block/tombstone_ancient"
+  "variants": {
+    "facing=south": {"model": "supernatural:block/tombstone_ancient"},
+    "facing=west": {"model": "supernatural:block/tombstone_ancient", "y": 90},
+    "facing=north": {"model": "supernatural:block/tombstone_ancient", "y": 180},
+    "facing=east": {"model": "supernatural:block/tombstone_ancient", "y": 270}
   }
- }
 }

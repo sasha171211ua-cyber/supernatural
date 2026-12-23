@@ -4,6 +4,7 @@ import com.supernatural.block.ModBlocks;
 import com.supernatural.ghost.GhostType;
 import com.supernatural.grave.GraveManager;
 import com.supernatural.item.PokerItem;
+import com.supernatural.site.Sites;
 import com.supernatural.util.LightEffects;
 import com.supernatural.util.SaltBarrier;
 import net.minecraft.entity.EntityData;
@@ -64,6 +65,8 @@ public class GhostEntity extends HostileEntity {
 
     private Mode mode = Mode.IDLE;
     private float hits; // примарна кочерга додає 1.5
+    private int lastHit;
+    private static final int CALM_HEAL = 600; // спокійний привид за 30 с забуває удари (револьвер перезаряджається 10 с)
     private int modeTimer;
     private int attackCd;
     // здібності за один бій (від початку погоні до відступу)
@@ -329,7 +332,7 @@ public class GhostEntity extends HostileEntity {
             return true;
         }
         provoke(p);
-        if (!charged || !t.hostile() || mode != Mode.CHASE) return false;
+        if (!charged || !vulnerable(t, p)) return false;
         countHit(sw, t, p, poker.power);
         return true;
     }
@@ -340,6 +343,23 @@ public class GhostEntity extends HostileEntity {
         engage(p);
     }
 
+    /** Удари рахуються в бою, а від гравця у креативі, за яким привид не женеться, — і по спокійному привиду. */
+    private boolean vulnerable(GhostType t, ServerPlayerEntity p) {
+        return t.hostile() && (mode == Mode.CHASE || p.isCreative() && (mode == Mode.IDLE || mode == Mode.RETURN));
+    }
+
+    /** Постріл Кольта: клон зникає, справжній привид згорає там, де стоїть, разом з останками, надгробком і урною. */
+    public void banish(ServerPlayerEntity p) {
+        if (!(getWorld() instanceof ServerWorld sw) || isRemoved() || mode == Mode.DYING) return;
+        if (illusion) {
+            dispel(sw);
+            return;
+        }
+        BlockPos grave = hasGrave ? BlockPos.fromLong(graveKey) : homePos;
+        if (hasGrave) GraveManager.destroy(sw, grave);
+        startDying(sw, p, grave);
+    }
+
     private void engage(ServerPlayerEntity p) {
         spared.remove(p.getUuid());
         targetId = p.getUuid();
@@ -347,6 +367,12 @@ public class GhostEntity extends HostileEntity {
         startFight();
         attackCd = 20;
         voice(GhostSounds.Cue.START, 1.0f);
+        if (hasGrave && getWorld() instanceof ServerWorld sw) Sites.onWake(sw, BlockPos.fromLong(graveKey));
+    }
+
+    /** Пастка кладовища чи будинку: спокійний привид одразу кидається на гравця. */
+    public void wake(ServerPlayerEntity p) {
+        if (!illusion) provoke(p);
     }
 
     /** Полює лише на живих гравців у виживанні чи пригоді. */
@@ -395,11 +421,11 @@ public class GhostEntity extends HostileEntity {
             return;
         }
         provoke(p);
-        if (!t.hostile() || mode != Mode.CHASE) return;
+        if (!vulnerable(t, p)) return;
         float part = Math.min(power, saltBudget);
         saltBudget -= part;
         saltPart += part;
-        while (saltPart >= 0.99f && mode == Mode.CHASE) {
+        while (saltPart >= 0.99f && vulnerable(t, p)) {
             saltPart -= 1.0f;
             countHit(sw, t, p, 1);
         }
@@ -409,6 +435,7 @@ public class GhostEntity extends HostileEntity {
     /** Зарахований удар кочергою або сіллю; power — скільком ударам залізної кочерги він дорівнює. */
     private void countHit(ServerWorld sw, GhostType t, ServerPlayerEntity p, float power) {
         hits += power;
+        lastHit = age;
         // короткий бій: здібності встигають спрацювати щонайменше ABILITIES_MIN разів до відступу
         int need = (int) Math.round(t.hitsToRetreat * power());
         if (abilityUses < (int) (ABILITIES_MIN * (hits + power) / need)) abilityCd = Math.min(abilityCd, 4);
@@ -568,7 +595,8 @@ public class GhostEntity extends HostileEntity {
             peacefulHints(sw);
             return;
         }
-        if (age % 10 == 0) {
+        if (hits > 0 && age - lastHit > CALM_HEAL) heal();
+        if (age % 10 == 0 && !(hasGrave && Sites.truce(sw, BlockPos.fromLong(graveKey)))) {
             PlayerEntity pl = sw.getClosestPlayer(getX(), getY(), getZ(), t.detect,
                     e -> e instanceof ServerPlayerEntity sp2 && huntable(sp2) && !isSpared(sp2));
             if (pl instanceof ServerPlayerEntity sp2) engage(sp2);
@@ -608,8 +636,7 @@ public class GhostEntity extends HostileEntity {
         if (lostTrack(p)) { // гравець утік: привид вертається до могили й чекає там
             spared.put(targetId, true);
             targetId = null;
-            hits = 0;
-            setHealth(getMaxHealth());
+            heal();
             setAttacking(false);
             mode = Mode.RETURN;
             return;
@@ -793,10 +820,17 @@ public class GhostEntity extends HostileEntity {
         }
         return false;
     }
+    private void heal() {
+        hits = 0;
+        saltPart = 0;
+        setHealth(getMaxHealth());
+    }
+
     /** Після відступу: повертається до гравця, затримка 0.8 с перед атакою. */
     private void resume(ServerWorld sw) {
         ServerPlayerEntity p = targetPlayer(sw);
         if (p == null) {
+            heal();
             mode = Mode.RETURN; // міг зникнути далеко від могили
             return;
         }
@@ -911,15 +945,20 @@ public class GhostEntity extends HostileEntity {
         return false;
     }
     // ---------- остаточне знищення ----------
-    public void beginDestruction(ServerPlayerEntity p, BlockPos remains) {
+    private void startDying(ServerWorld sw, ServerPlayerEntity p, BlockPos remains) {
         homePos = remains;
         mode = Mode.DYING;
         modeTimer = 0;
         rewardTo = p.getUuid();
-        if (getWorld() instanceof ServerWorld sw) LightEffects.restoreAll(sw); // перемога: лампи більше не блимають
+        LightEffects.restoreAll(sw); // перемога: лампи більше не блимають
         setAttacking(false);
         setVelocity(Vec3d.ZERO);
         noClip = true;
+    }
+
+    /** Останки спалено: привид з'являється перед гравцем і згорає. */
+    public void beginDestruction(ServerPlayerEntity p, BlockPos remains) {
+        if (getWorld() instanceof ServerWorld sw) startDying(sw, p, remains);
         Vec3d look = p.getRotationVec(1.0f);
         Vec3d flat = new Vec3d(look.x, 0, look.z);
         flat = flat.lengthSquared() < 1.0E-4 ? new Vec3d(0, 0, 1) : flat.normalize().multiply(2.5);
