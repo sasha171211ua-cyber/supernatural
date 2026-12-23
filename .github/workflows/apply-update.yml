@@ -1,0 +1,26 @@
+name: apply-update
+on:
+  push:
+    branches: [jeg-crafting]
+    paths: ["update-10.zip"]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          unzip -o update-10.zip
+          rm update-10.zip
+          R=src/main/resources
+          for i in old_amulet hunter_relic_component cursed_fragment warning_amulet protective_talisman grave_detector hunter_relic; do
+            rm $R/assets/supernatural/models/item/$i.json $R/assets/supernatural/textures/item/$i.png
+          done
+          rm $R/data/supernatural/recipe/recycling/recycling_spectre_round.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Update 10: salt and fire remains, spectral poker, urn loot, ghost voices"
+          git push
