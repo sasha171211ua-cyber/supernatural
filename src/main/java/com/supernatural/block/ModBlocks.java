@@ -58,7 +58,8 @@ public class ModBlocks {
 
     private static Block remains(String name, GhostType t) {
         return reg(name, new RemainsBlock(AbstractBlock.Settings.create().strength(-1.0f, 3600000.0f)
-                .dropsNothing().nonOpaque().sounds(BlockSoundGroup.BONE), t));
+                .dropsNothing().nonOpaque().sounds(BlockSoundGroup.BONE)
+                .luminance(s -> s.get(RemainsBlock.LIT) ? 13 : 0), t));
     }
 
     public static Block remainsOf(GhostType t) {

@@ -5,6 +5,7 @@ import com.supernatural.block.RemainsBlock;
 import com.supernatural.block.UrnBlock;
 import com.supernatural.entity.CrumbleEntity;
 import com.supernatural.entity.GhostEntity;
+import com.supernatural.entity.GhostSounds;
 import com.supernatural.entity.ModEntities;
 import com.supernatural.ghost.GhostType;
 import com.supernatural.item.ModItems;
@@ -12,15 +13,12 @@ import com.supernatural.util.LightEffects;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
-import net.minecraft.item.Item;
 import net.minecraft.util.ItemScatterer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Direction;
@@ -109,7 +107,10 @@ public final class GraveManager {
     // ---------- щотіку (раз на 10/20 тиків) ----------
     public static void onWorldTick(ServerWorld world) {
         long t = world.getTime();
-        if (t % 10 == 0) LightEffects.process(world);
+        if (t % 10 == 0) {
+            LightEffects.process(world);
+            absorbSalt(world);
+        }
         if (t % 20 != 0) return;
         Set<Long> set = LOADED.get(world.getRegistryKey());
         if (set == null || set.isEmpty()) return;
@@ -146,6 +147,22 @@ public final class GraveManager {
         }
     }
 
+    /** Сіль, кинута на останки поруч із гравцями. */
+    private static void absorbSalt(ServerWorld world) {
+        Set<Long> set = LOADED.get(world.getRegistryKey());
+        if (set == null || set.isEmpty() || world.getPlayers().isEmpty()) return;
+        for (long key : List.copyOf(set)) {
+            BlockPos pos = BlockPos.fromLong(key);
+            if (!world.isChunkLoaded(pos)) continue;
+            for (ServerPlayerEntity p : world.getPlayers()) {
+                if (p.squaredDistanceTo(Vec3d.ofCenter(pos)) < SPAWN_RADIUS * SPAWN_RADIUS) {
+                    RemainsBlock.absorbSalt(world, pos);
+                    break;
+                }
+            }
+        }
+    }
+
     private static void spawnGhost(ServerWorld sw, BlockPos remains, RemainsBlock rb, GraveData.Grave g,
                                    long key, GraveData data) {
         GhostEntity e = ModEntities.GHOST.create(sw);
@@ -163,8 +180,7 @@ public final class GraveManager {
         g.lastSeen = sw.getTime();
         data.markDirty();
         sw.spawnParticles(ParticleTypes.SOUL, x, y + 0.5, z, 25, 0.4, 0.6, 0.4, 0.03);
-        sw.playSound(null, BlockPos.ofFloored(x, y, z), SoundEvents.ENTITY_VEX_AMBIENT,
-                SoundCategory.HOSTILE, 1.0f, 0.8f);
+        GhostSounds.play(sw, x, y, z, rb.type, GhostSounds.Cue.IDLE, 1.2f);
     }
 
     // ---------- виклики від привида ----------
@@ -209,8 +225,8 @@ public final class GraveManager {
         data.markDirty();
 
         vanish(sw, pos, CrumbleEntity.Kind.REMAINS);
-        sw.spawnParticles(ParticleTypes.FLAME, pos.getX() + 0.5, pos.getY() + 0.3, pos.getZ() + 0.5, 30, 0.3, 0.2, 0.3, 0.03);
-        sw.spawnParticles(ParticleTypes.SOUL_FIRE_FLAME, pos.getX() + 0.5, pos.getY() + 0.3, pos.getZ() + 0.5, 20, 0.3, 0.3, 0.3, 0.05);
+        sw.spawnParticles(ParticleTypes.FLAME, pos.getX() + 0.5, pos.getY() + 0.3, pos.getZ() + 0.5, 20, 0.3, 0.2, 0.3, 0.03);
+        sw.spawnParticles(ParticleTypes.SOUL_FIRE_FLAME, pos.getX() + 0.5, pos.getY() + 0.3, pos.getZ() + 0.5, 13, 0.3, 0.3, 0.3, 0.05);
 
         GhostEntity ghost = null;
         if (g.ghost != null && sw.getEntity(g.ghost) instanceof GhostEntity ge) ghost = ge;
@@ -227,6 +243,7 @@ public final class GraveManager {
     /** Прибирає блок, а його анімацію зникнення програє CrumbleEntity. */
     private static void vanish(ServerWorld sw, BlockPos pos, CrumbleEntity.Kind kind) {
         BlockState st = sw.getBlockState(pos);
+        if (st.contains(RemainsBlock.LIT)) st = st.with(RemainsBlock.LIT, false);
         sw.setBlockState(pos, Blocks.AIR.getDefaultState(), Block.NOTIFY_ALL);
         CrumbleEntity.spawn(sw, pos, st, kind);
     }
@@ -239,28 +256,17 @@ public final class GraveManager {
         if (top instanceof DecorBlock && !(top instanceof UrnBlock)) vanish(sw, stone, CrumbleEntity.Kind.TOMBSTONE);
         for (Direction d : Direction.Type.HORIZONTAL) {
             BlockPos p = remains.offset(d);
-            if (sw.isChunkLoaded(p) && sw.getBlockState(p).getBlock() instanceof UrnBlock) vanish(sw, p, CrumbleEntity.Kind.URN);
+            if (!sw.isChunkLoaded(p) || !(sw.getBlockState(p).getBlock() instanceof UrnBlock)) continue;
+            Block.dropStacks(sw.getBlockState(p), sw, p); // вміст висипається, сама урна — ні
+            vanish(sw, p, CrumbleEntity.Kind.URN);
         }
     }
 
     // ---------- нагороди ----------
     public static void grantRewards(ServerWorld sw, GhostType t, Vec3d at) {
         var r = sw.random;
-        if (t == GhostType.PEACEFUL) {
-            int roll = r.nextInt(100);
-            Item artifact;
-            if (roll < 60) artifact = ModItems.WARNING_AMULET;            // звичайний
-            else if (roll < 85) artifact = ModItems.PROTECTIVE_TALISMAN;  // незвичайний
-            else if (roll < 97) artifact = ModItems.GRAVE_DETECTOR;       // рідкісний
-            else artifact = ModItems.HUNTER_RELIC;                        // легендарний
-            ItemScatterer.spawn(sw, at.x, at.y + 0.5, at.z, new ItemStack(artifact));
-            return;
-        }
-        int ecto = r.nextBetween(t.ectoMin, t.ectoMax); // обидві межі включно
+        int ecto = t.ectoMax > 0 ? r.nextBetween(t.ectoMin, t.ectoMax) : 0; // обидві межі включно
         if (ecto > 0) ItemScatterer.spawn(sw, at.x, at.y + 0.5, at.z, new ItemStack(ModItems.ECTOPLASM, ecto));
-        if (r.nextInt(100) < t.trophyChance) {
-            Item[] trophies = {ModItems.GHOST_SHARD, ModItems.OLD_AMULET, ModItems.RELIC_COMPONENT, ModItems.CURSED_FRAGMENT};
-            ItemScatterer.spawn(sw, at.x, at.y + 0.5, at.z, new ItemStack(trophies[r.nextInt(trophies.length)]));
-        }
+        if (r.nextInt(100) < t.shardChance) ItemScatterer.spawn(sw, at.x, at.y + 0.5, at.z, new ItemStack(ModItems.GHOST_SHARD));
     }
 }

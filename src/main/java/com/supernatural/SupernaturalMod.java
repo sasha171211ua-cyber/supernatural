@@ -1,6 +1,7 @@
 package com.supernatural;
 
 import com.supernatural.block.ModBlocks;
+import com.supernatural.entity.GhostEntity;
 import com.supernatural.entity.ModEntities;
 import com.supernatural.grave.GraveManager;
 import com.supernatural.gun.GunNetworking;
@@ -14,10 +15,12 @@ import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.util.ActionResult;
 import net.minecraft.util.Identifier;
 import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.gen.GenerationStep;
@@ -57,6 +60,14 @@ public class SupernaturalMod implements ModInitializer {
         // Могили: у підземеллях усього Верхнього світу
         BiomeModifications.addFeature(BiomeSelectors.foundInOverworld(),
                 GenerationStep.Feature.UNDERGROUND_STRUCTURES, placed("grave_underground"));
+
+        // гра скидає відкат ще до того, як удар дійде до цілі, тому запам'ятовуємо його тут
+        AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
+            if (!world.isClient && entity instanceof GhostEntity ghost) {
+                ghost.prepareHit(player, player.getAttackCooldownProgress(0.5f));
+            }
+            return ActionResult.PASS;
+        });
 
         ServerChunkEvents.CHUNK_LOAD.register(GraveManager::onChunkLoad);
         ServerChunkEvents.CHUNK_UNLOAD.register(GraveManager::onChunkUnload);

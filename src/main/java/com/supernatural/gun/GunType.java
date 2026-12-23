@@ -54,6 +54,11 @@ public enum GunType {
     /** Сольові набої завдають звичайним істотам лише десяту частину шкоди. */
     public static final float SALT_MOB_DAMAGE = 0.1f;
 
+    /** Спектральні набої пролітають крізь один твердий блок. */
+    public boolean piercesBlock() {
+        return this == HOLY_SHOTGUN;
+    }
+
     /** Ідентифікатор набою: звичайного або сольового. */
     public String ammoId(boolean salt) {
         return salt ? "salt_" + ammoId : ammoId;

@@ -3,7 +3,7 @@ package com.supernatural.entity;
 import com.supernatural.block.ModBlocks;
 import com.supernatural.ghost.GhostType;
 import com.supernatural.grave.GraveManager;
-import com.supernatural.item.ModItems;
+import com.supernatural.item.PokerItem;
 import com.supernatural.util.LightEffects;
 import com.supernatural.util.SaltBarrier;
 import net.minecraft.entity.EntityData;
@@ -63,7 +63,7 @@ public class GhostEntity extends HostileEntity {
     public enum Mode { IDLE, CHASE, RETREAT, WAIT, RETURN, DYING }
 
     private Mode mode = Mode.IDLE;
-    private int hits;
+    private float hits; // примарна кочерга додає 1.5
     private int modeTimer;
     private int attackCd;
     // здібності за один бій (від початку погоні до відступу)
@@ -103,7 +103,10 @@ public class GhostEntity extends HostileEntity {
     private int flickerCd = 80;
     private int stuckCount;
     private double lastHomeDist = Double.MAX_VALUE;
-    private long lastHitTime = -100;
+    // удар кочергою рахується лише з повним відкатом (запас — 1 тік на затримку мережі)
+    private static final float FULL_CHARGE = 0.95f;
+    private UUID chargedBy;
+    private long chargedAt = -1;
     private boolean hasGrave;
     private boolean illusion;
     private boolean registered;
@@ -206,7 +209,7 @@ public class GhostEntity extends HostileEntity {
     public void writeCustomDataToNbt(NbtCompound nbt) {
         super.writeCustomDataToNbt(nbt);
         nbt.putInt("GhostType", getGhostType().ordinal());
-        nbt.putInt("Hits", hits);
+        nbt.putFloat("Hits", hits);
         nbt.putString("Mode", mode.name());
         nbt.putInt("Timer", modeTimer);
         nbt.putBoolean("HasGrave", hasGrave);
@@ -233,7 +236,7 @@ public class GhostEntity extends HostileEntity {
         super.readCustomDataFromNbt(nbt);
         if (nbt.contains("GhostType")) setGhostType(GhostType.byOrdinal(nbt.getInt("GhostType")));
         else if (nbt.contains("Type")) setGhostType(GhostType.byId(nbt.getString("Type")));
-        hits = nbt.getInt("Hits");
+        hits = nbt.getFloat("Hits");
         try {
             mode = Mode.valueOf(nbt.getString("Mode"));
         } catch (IllegalArgumentException e) {
@@ -259,7 +262,22 @@ public class GhostEntity extends HostileEntity {
     @Nullable
     @Override
     protected SoundEvent getAmbientSound() {
-        return mode == Mode.WAIT ? null : SoundEvents.ENTITY_VEX_AMBIENT;
+        return null; // свої голоси: GhostSounds
+    }
+
+    @Override
+    public int getMinAmbientSoundDelay() {
+        return 140;
+    }
+
+    @Override
+    public void playAmbientSound() {
+        if (getWorld().isClient || mode == Mode.WAIT || mode == Mode.DYING) return;
+        voice(GhostSounds.Cue.IDLE, 1.0f);
+    }
+
+    private void voice(GhostSounds.Cue cue, float volume) {
+        GhostSounds.play(getWorld(), getX(), getY() + 1, getZ(), getGhostType(), cue, volume);
     }
 
     /** Після відступу привид на 1–3 с зникає повністю. */
@@ -283,7 +301,12 @@ public class GhostEntity extends HostileEntity {
         return false;
     }
 
-    // ---------- шкода: лише залізна кочерга й сольові набої ----------
+    // ---------- шкода: лише кочерги й сольові набої ----------
+    /** Перед кожним ударом гравця: чи заповнився відкат зброї. */
+    public void prepareHit(PlayerEntity p, float charge) {
+        chargedBy = charge >= FULL_CHARGE ? p.getUuid() : null;
+        chargedAt = getWorld().getTime();
+    }
     @Override
     public boolean damage(DamageSource source, float amount) {
         if (getWorld().isClient) return false;
@@ -292,22 +315,22 @@ public class GhostEntity extends HostileEntity {
         }
         if (!(source.getAttacker() instanceof ServerPlayerEntity p)
                 || source.getSource() != p
-                || !p.getMainHandStack().isOf(ModItems.IRON_POKER)) {
+                || !(p.getMainHandStack().getItem() instanceof PokerItem poker)) {
             return false;
         }
         if (mode == Mode.DYING) return false;
         ServerWorld sw = (ServerWorld) getWorld();
+        boolean charged = p.getUuid().equals(chargedBy) && chargedAt == sw.getTime();
+        chargedBy = null;
         GhostType t = getGhostType();
         if (illusion) { // клон зникає, лічильник не рахується
+            if (!charged) return false;
             dispel(sw);
             return true;
         }
         provoke(p);
-        if (!t.hostile() || mode != Mode.CHASE) return false;
-        long now = sw.getTime();
-        if (now - lastHitTime < 14) return false; // ~0.7 с: захист від повторної обробки удару
-        lastHitTime = now;
-        countHit(sw, t, p);
+        if (!charged || !t.hostile() || mode != Mode.CHASE) return false;
+        countHit(sw, t, p, poker.power);
         return true;
     }
 
@@ -323,6 +346,7 @@ public class GhostEntity extends HostileEntity {
         targetDeaths = deaths(p);
         startFight();
         attackCd = 20;
+        voice(GhostSounds.Cue.START, 1.0f);
     }
 
     /** Полює лише на живих гравців у виживанні чи пригоді. */
@@ -377,22 +401,22 @@ public class GhostEntity extends HostileEntity {
         saltPart += part;
         while (saltPart >= 0.99f && mode == Mode.CHASE) {
             saltPart -= 1.0f;
-            countHit(sw, t, p);
+            countHit(sw, t, p, 1);
         }
         saltPart = Math.max(0, saltPart);
     }
 
-    /** Один зарахований удар: кочергою або сіллю. */
-    private void countHit(ServerWorld sw, GhostType t, ServerPlayerEntity p) {
-        hits++;
+    /** Зарахований удар кочергою або сіллю; power — скільком ударам залізної кочерги він дорівнює. */
+    private void countHit(ServerWorld sw, GhostType t, ServerPlayerEntity p, float power) {
+        hits += power;
         // короткий бій: здібності встигають спрацювати щонайменше ABILITIES_MIN разів до відступу
         int need = (int) Math.round(t.hitsToRetreat * power());
-        if (abilityUses < ABILITIES_MIN * (hits + 1) / need) abilityCd = Math.min(abilityCd, 4);
+        if (abilityUses < (int) (ABILITIES_MIN * (hits + power) / need)) abilityCd = Math.min(abilityCd, 4);
         if (t == GhostType.ANCIENT && clonesUsed == 0 && hits >= 3) cloneCd = 0;
         takeKnockback(0.15, p.getX() - getX(), p.getZ() - getZ());
-        setHealth(Math.max(1.0f, getMaxHealth() * (1.0f - hits / (float) need)));
+        setHealth(Math.max(1.0f, getMaxHealth() * (1.0f - hits / need)));
         sw.sendEntityStatus(this, STATUS_HURT);
-        playSound(SoundEvents.ENTITY_VEX_HURT, 1.0f, 0.8f);
+        voice(GhostSounds.Cue.HURT, 1.0f);
         if (hits >= need) {
             mode = Mode.RETREAT;
             modeTimer = 0;
@@ -655,6 +679,7 @@ public class GhostEntity extends HostileEntity {
         if (SaltBarrier.between(sw, getPos(), p.getPos()) != null) return; // сіль захищає і від удару
         p.damage(sw.getDamageSources().mobAttack(this), damage);
         swingHand(Hand.MAIN_HAND);
+        voice(GhostSounds.Cue.ATTACK, 1.0f);
         attackCd = illusion ? t.attackCooldown : (int) Math.round(t.attackCooldown / power());
     }
 
@@ -671,7 +696,7 @@ public class GhostEntity extends HostileEntity {
             return false;
         }
         setVelocity(Vec3d.ZERO);
-        if (blowCharge++ == 0) playSound(SoundEvents.ENTITY_VEX_CHARGE, 1.0f, 0.5f);
+        if (blowCharge++ == 0) GhostSounds.one(sw, getX(), getY() + 1, getZ(), "entity.breeze.inhale", 1.2f, 0.6f);
         sw.spawnParticles(ParticleTypes.CLOUD, getX(), getY() + 1.3, getZ(), 2, 0.4, 0.3, 0.4, 0.01);
         if (blowCharge < BLOW_CHARGE) return true;
         blowCharge = 0;
@@ -900,20 +925,37 @@ public class GhostEntity extends HostileEntity {
         flat = flat.lengthSquared() < 1.0E-4 ? new Vec3d(0, 0, 1) : flat.normalize().multiply(2.5);
         refreshPositionAndAngles(p.getX() + flat.x, p.getY(), p.getZ() + flat.z, getYaw(), 0);
         face(new Vec3d(-flat.x, 0, -flat.z));
-        playSound(getGhostType().hostile() ? SoundEvents.ENTITY_ELDER_GUARDIAN_CURSE : SoundEvents.ENTITY_VEX_AMBIENT, 1.0f, 0.7f);
+
+    }
+
+    /** Крик, поки горить: голосний на початку (чутно за ~35 блоків), далі слабшає разом із вогнем. */
+    private void scream(ServerWorld sw, GhostType t, int tick) {
+        if (tick == 0) voice(GhostSounds.Cue.SCREAM, 2.2f);
+        else if (tick == 30) voice(GhostSounds.Cue.SCREAM, 0.7f);
+        else if (tick == 56) voice(GhostSounds.Cue.SCREAM, 0.3f);
+        float fade = 1 - tick / (float) GhostAnim.DYING_TICKS;
+        if (t.hostile() && tick % 20 == 5) GhostSounds.one(sw, getX(), getY() + 1, getZ(), "block.fire.ambient", 1.2f * fade, 0.8f);
+        if (tick % 12 != 8) return;
+        String crack = switch (t) {
+            case STRONG -> "item.armor.equip_chain";
+            case ANCIENT -> "block.bone_block.break";
+            case CURSED -> "block.chain.break";
+            default -> null;
+        };
+        if (crack != null) GhostSounds.one(sw, getX(), getY() + 1, getZ(), crack, 0.4f + 0.8f * fade, 0.6f + random.nextFloat() * 0.3f);
     }
 
     private void dying(ServerWorld sw, GhostType t) {
         noClip = true;
         setVelocity(Vec3d.ZERO);
-        modeTimer++;
-        ParticleEffect fx = t.hostile() ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.END_ROD;
+        scream(sw, t, modeTimer++);
+        ParticleEffect fx = !t.hostile() ? ParticleTypes.END_ROD : modeTimer % 4 == 0 ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.FLAME;
         if (modeTimer % 2 == 0) {
             double h = 0.2 + 1.9 * modeTimer / GhostAnim.DYING_TICKS; // вогники йдуть слідом за розсипанням, знизу вгору
-            sw.spawnParticles(fx, getX(), getY() + h, getZ(), 8, 0.35, 0.2, 0.35, 0.03);
+            sw.spawnParticles(fx, getX(), getY() + h, getZ(), 5, 0.35, 0.2, 0.35, 0.03);
         }
         if (modeTimer >= GhostAnim.DYING_TICKS) { // ~4 с
-            sw.playSound(null, getBlockPos(), SoundEvents.ENTITY_VEX_DEATH, net.minecraft.sound.SoundCategory.HOSTILE, 1.0f, 0.6f);
+            GhostSounds.one(sw, getX(), getY() + 1, getZ(), "block.fire.extinguish", 0.5f, 0.6f);
             GraveManager.grantRewards(sw, t, getPos());
             GraveManager.crumbleGrave(sw, homePos);
             discard();

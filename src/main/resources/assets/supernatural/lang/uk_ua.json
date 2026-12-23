@@ -20,13 +20,6 @@
  "item.supernatural.iron_poker": "Залізна кочерга",
  "item.supernatural.ectoplasm": "Ектоплазма",
  "item.supernatural.ghost_shard": "Примарний уламок",
- "item.supernatural.old_amulet": "Старий амулет",
- "item.supernatural.hunter_relic_component": "Компонент реліквії мисливця",
- "item.supernatural.cursed_fragment": "Проклятий уламок",
- "item.supernatural.warning_amulet": "Попереджувальний амулет",
- "item.supernatural.protective_talisman": "Захисний талісман",
- "item.supernatural.grave_detector": "Детектор прихованих могил",
- "item.supernatural.hunter_relic": "Реліквія мисливця",
  "item.supernatural.ghost_spawn_egg": "Яйце виклику: Привид (випадковий)",
   "item.supernatural.ghost_spawn_egg_normal": "Яйце виклику: Звичайний привид",
   "item.supernatural.ghost_spawn_egg_evil": "Яйце виклику: Злий привид",
@@ -118,5 +111,12 @@
  "message.supernatural.gun.no_normal": "Немає звичайних набоїв",
  "message.supernatural.gun.only_salt": "Немає звичайних набоїв. V — зарядити сольові",
  "message.supernatural.gun.only_normal": "Немає сольових набоїв. V — зарядити звичайні",
- "key.supernatural.switch_ammo": "Змінити набої (звичайні / сольові)"
+ "key.supernatural.switch_ammo": "Змінити набої (звичайні / сольові)",
+  "item.supernatural.spectral_poker": "Примарна кочерга",
+  "tooltip.supernatural.poker.power": "Один удар по привиду рахується за %s",
+  "tooltip.supernatural.poker.cooldown": "Привиду шкодить лише удар із повним відкатом",
+  "message.supernatural.remains.salt": "Сіль на останках: %s з %s",
+  "message.supernatural.remains.salted": "Солі достатньо – підпалюйте останки кресалом",
+  "message.supernatural.remains.need_salt": "Без солі останки не згорять (%s з %s). Киньте на них сіль",
+  "tooltip.supernatural.gun.pierce": "Пробиває 1 твердий блок"
 }

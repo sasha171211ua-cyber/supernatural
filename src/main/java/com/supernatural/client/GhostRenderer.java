@@ -20,6 +20,7 @@ public class GhostRenderer extends MobEntityRenderer<GhostEntity, GhostModel> {
         super(ctx, new GhostModel(GhostType.NORMAL), 0.4f);
         for (GhostType t : GhostType.values()) models.put(t, new GhostModel(t));
         addFeature(new GhostGlow(this));
+        addFeature(new GhostFire(this));
     }
 
     @Override

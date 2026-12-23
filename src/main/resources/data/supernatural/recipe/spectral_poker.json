@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [{"item": "supernatural:iron_poker"}, {"item": "supernatural:ghost_shard"}, {"item": "supernatural:ghost_shard"}],
+  "result": {"id": "supernatural:spectral_poker", "count": 1}
+}

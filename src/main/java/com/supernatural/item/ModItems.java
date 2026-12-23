@@ -14,8 +14,6 @@ import net.minecraft.item.ItemGroup;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.item.SpawnEggItem;
-import net.minecraft.item.SwordItem;
-import net.minecraft.item.ToolMaterials;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
@@ -36,22 +34,12 @@ public class ModItems {
     public static final Item DEVILS_TRAP = block("devils_trap", ModBlocks.DEVILS_TRAP);
     public static final Item HOLY_WATER = reg("holy_water",
             new HolyWaterItem(new Item.Settings().maxCount(16).recipeRemainder(Items.GLASS_BOTTLE)));
-    // Урон 5 (1 база + 4), швидкість атаки 1.25/с (інтервал ~0.8 с), міцність 250 (залізо)
-    public static final Item IRON_POKER = reg("iron_poker", new SwordItem(ToolMaterials.IRON,
-            new Item.Settings().attributeModifiers(SwordItem.createAttributeModifiers(ToolMaterials.IRON, 2, -2.75f))));
+    public static final Item IRON_POKER = reg("iron_poker", new PokerItem(1.0f, new Item.Settings()));
+    public static final Item SPECTRAL_POKER = reg("spectral_poker", new PokerItem(1.5f, new Item.Settings().rarity(Rarity.RARE)));
 
-    // Матеріали й трофеї (ефектів немає)
+    // Здобич із привидів: ектоплазма — на зброю й набої, уламок — на примарну кочергу
     public static final Item ECTOPLASM = reg("ectoplasm", new Item(new Item.Settings()));
     public static final Item GHOST_SHARD = reg("ghost_shard", new Item(new Item.Settings().rarity(Rarity.UNCOMMON)));
-    public static final Item OLD_AMULET = reg("old_amulet", new Item(new Item.Settings().rarity(Rarity.UNCOMMON)));
-    public static final Item RELIC_COMPONENT = reg("hunter_relic_component", new Item(new Item.Settings().rarity(Rarity.RARE)));
-    public static final Item CURSED_FRAGMENT = reg("cursed_fragment", new Item(new Item.Settings().rarity(Rarity.RARE)));
-
-    // Артефакти мирних привидів (поки без ефектів)
-    public static final Item WARNING_AMULET = reg("warning_amulet", new Item(new Item.Settings().maxCount(1)));
-    public static final Item PROTECTIVE_TALISMAN = reg("protective_talisman", new Item(new Item.Settings().maxCount(1).rarity(Rarity.UNCOMMON)));
-    public static final Item GRAVE_DETECTOR = reg("grave_detector", new Item(new Item.Settings().maxCount(1).rarity(Rarity.RARE)));
-    public static final Item HUNTER_RELIC = reg("hunter_relic", new Item(new Item.Settings().maxCount(1).rarity(Rarity.EPIC)));
 
     // Блоки захоронень
     public static final Item TOMBSTONE_NORMAL = block("tombstone_normal", ModBlocks.TOMBSTONE_NORMAL);

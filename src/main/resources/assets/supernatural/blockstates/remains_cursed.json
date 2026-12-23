@@ -1,10 +1,9 @@
-{
- "variants": {
-  "": [
-   {"model": "supernatural:block/remains_cursed"},
-   {"model": "supernatural:block/remains_cursed", "y": 90},
-   {"model": "supernatural:block/remains_cursed", "y": 180},
-   {"model": "supernatural:block/remains_cursed", "y": 270}
-  ]
- }
-}
+{"multipart": [
+  {"apply": [{"model": "supernatural:block/remains_cursed"}, {"model": "supernatural:block/remains_cursed", "y": 90}, {"model": "supernatural:block/remains_cursed", "y": 180}, {"model": "supernatural:block/remains_cursed", "y": 270}]},
+  {"when": {"salt": "1"}, "apply": [{"model": "supernatural:block/remains_cursed_salt_1"}, {"model": "supernatural:block/remains_cursed_salt_1", "y": 90}, {"model": "supernatural:block/remains_cursed_salt_1", "y": 180}, {"model": "supernatural:block/remains_cursed_salt_1", "y": 270}]},
+  {"when": {"salt": "2"}, "apply": [{"model": "supernatural:block/remains_cursed_salt_2"}, {"model": "supernatural:block/remains_cursed_salt_2", "y": 90}, {"model": "supernatural:block/remains_cursed_salt_2", "y": 180}, {"model": "supernatural:block/remains_cursed_salt_2", "y": 270}]},
+  {"when": {"salt": "3"}, "apply": [{"model": "supernatural:block/remains_cursed_salt_3"}, {"model": "supernatural:block/remains_cursed_salt_3", "y": 90}, {"model": "supernatural:block/remains_cursed_salt_3", "y": 180}, {"model": "supernatural:block/remains_cursed_salt_3", "y": 270}]},
+  {"when": {"salt": "4"}, "apply": [{"model": "supernatural:block/remains_cursed_salt_4"}, {"model": "supernatural:block/remains_cursed_salt_4", "y": 90}, {"model": "supernatural:block/remains_cursed_salt_4", "y": 180}, {"model": "supernatural:block/remains_cursed_salt_4", "y": 270}]},
+  {"when": {"salt": "5"}, "apply": [{"model": "supernatural:block/remains_cursed_salt_5"}, {"model": "supernatural:block/remains_cursed_salt_5", "y": 90}, {"model": "supernatural:block/remains_cursed_salt_5", "y": 180}, {"model": "supernatural:block/remains_cursed_salt_5", "y": 270}]},
+  {"when": {"lit": "true"}, "apply": {"model": "supernatural:block/remains_fire"}}
+]}

@@ -98,11 +98,11 @@ public class CrumbleEntity extends Entity {
         if (age % 14 == 6) sound(sw, SoundEvents.BLOCK_FIRE_AMBIENT, 1.0f, 0.9f);
         if (age < 44) {
             double h = 0.55 * (1 - age / 60.0);
-            puff(sw, ParticleTypes.FLAME, 3, h, 0.28, 0.02);
-            if (age % 3 == 0) puff(sw, ParticleTypes.SOUL_FIRE_FLAME, 2, h, 0.25, 0.02);
+            puff(sw, ParticleTypes.FLAME, 2, h, 0.28, 0.02);
+            if (age % 3 == 0) puff(sw, ParticleTypes.SOUL_FIRE_FLAME, 1, h, 0.25, 0.02);
             if (age % 5 == 0) puff(sw, ParticleTypes.LARGE_SMOKE, 1, h + 0.3, 0.2, 0.01);
         }
-        if (age > 20) puff(sw, ParticleTypes.ASH, 5, 0.3, 0.35, 0.01);
+        if (age > 20) puff(sw, ParticleTypes.ASH, 4, 0.3, 0.35, 0.01);
         if (age == 46) {
             sound(sw, SoundEvents.BLOCK_FIRE_EXTINGUISH, 0.5f, 0.8f);
             puff(sw, ParticleTypes.POOF, 5, 0.15, 0.3, 0.01);

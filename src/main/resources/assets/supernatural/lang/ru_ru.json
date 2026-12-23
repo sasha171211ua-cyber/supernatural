@@ -20,13 +20,6 @@
  "item.supernatural.iron_poker": "Железная кочерга",
  "item.supernatural.ectoplasm": "Эктоплазма",
  "item.supernatural.ghost_shard": "Призрачный осколок",
- "item.supernatural.old_amulet": "Старый амулет",
- "item.supernatural.hunter_relic_component": "Часть реликвии охотника",
- "item.supernatural.cursed_fragment": "Проклятый фрагмент",
- "item.supernatural.warning_amulet": "Амулет предупреждения",
- "item.supernatural.protective_talisman": "Защитный талисман",
- "item.supernatural.grave_detector": "Искатель скрытых могил",
- "item.supernatural.hunter_relic": "Реликвия охотника",
  "item.supernatural.ghost_spawn_egg": "Яйцо призыва призрака (случайный)",
   "item.supernatural.ghost_spawn_egg_normal": "Яйцо призыва: обычный призрак",
   "item.supernatural.ghost_spawn_egg_evil": "Яйцо призыва: злой призрак",
@@ -118,5 +111,12 @@
  "message.supernatural.gun.no_normal": "Нет обычных патронов",
  "message.supernatural.gun.only_salt": "Нет обычных патронов. V — зарядить соляные",
  "message.supernatural.gun.only_normal": "Нет соляных патронов. V — зарядить обычные",
- "key.supernatural.switch_ammo": "Сменить патроны (обычные / соляные)"
+ "key.supernatural.switch_ammo": "Сменить патроны (обычные / соляные)",
+  "item.supernatural.spectral_poker": "Призрачная кочерга",
+  "tooltip.supernatural.poker.power": "Один удар по призраку считается за %s",
+  "tooltip.supernatural.poker.cooldown": "Призраку вредит только удар с полным откатом",
+  "message.supernatural.remains.salt": "Соль на останках: %s из %s",
+  "message.supernatural.remains.salted": "Соли достаточно – поджигайте останки огнивом",
+  "message.supernatural.remains.need_salt": "Без соли останки не сгорят (%s из %s). Бросьте на них соль",
+  "tooltip.supernatural.gun.pierce": "Пробивает 1 твёрдый блок"
 }

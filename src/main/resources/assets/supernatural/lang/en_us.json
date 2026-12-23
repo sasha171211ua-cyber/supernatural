@@ -20,13 +20,6 @@
  "item.supernatural.iron_poker": "Iron Poker",
  "item.supernatural.ectoplasm": "Ectoplasm",
  "item.supernatural.ghost_shard": "Ghostly Shard",
- "item.supernatural.old_amulet": "Old Amulet",
- "item.supernatural.hunter_relic_component": "Hunter Relic Component",
- "item.supernatural.cursed_fragment": "Cursed Fragment",
- "item.supernatural.warning_amulet": "Warning Amulet",
- "item.supernatural.protective_talisman": "Protective Talisman",
- "item.supernatural.grave_detector": "Hidden Grave Detector",
- "item.supernatural.hunter_relic": "Hunter's Relic",
  "item.supernatural.ghost_spawn_egg": "Ghost Spawn Egg (Random)",
   "item.supernatural.ghost_spawn_egg_normal": "Normal Ghost Spawn Egg",
   "item.supernatural.ghost_spawn_egg_evil": "Evil Ghost Spawn Egg",
@@ -118,5 +111,12 @@
  "message.supernatural.gun.no_normal": "No regular ammo",
  "message.supernatural.gun.only_salt": "No regular ammo. Press V to load salt",
  "message.supernatural.gun.only_normal": "No salt ammo. Press V to load regular",
- "key.supernatural.switch_ammo": "Switch ammo (regular / salt)"
+ "key.supernatural.switch_ammo": "Switch ammo (regular / salt)",
+  "item.supernatural.spectral_poker": "Spectral Poker",
+  "tooltip.supernatural.poker.power": "Each hit on a ghost counts as %s",
+  "tooltip.supernatural.poker.cooldown": "Only fully recharged hits hurt ghosts",
+  "message.supernatural.remains.salt": "Salt on the remains: %s of %s",
+  "message.supernatural.remains.salted": "Enough salt: light the remains with flint and steel",
+  "message.supernatural.remains.need_salt": "The remains will not burn without salt (%s of %s). Throw salt on them",
+  "tooltip.supernatural.gun.pierce": "Pierces 1 solid block"
 }

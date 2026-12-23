@@ -23,6 +23,7 @@ import net.minecraft.util.Hand;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
@@ -121,8 +122,14 @@ public class GunItem extends Item {
             Vec3d dir = spreadDirection(p, sw);
             Vec3d end = eye.add(dir.multiply(gun.range));
 
-            BlockHitResult bhr = sw.raycast(new RaycastContext(eye, end,
-                    RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, p));
+            BlockHitResult bhr = cast(sw, p, eye, end);
+            if (gun.piercesBlock() && bhr.getType() != HitResult.Type.MISS) {
+                Vec3d out = exit(bhr, dir);
+                if (out.squaredDistanceTo(eye) < eye.squaredDistanceTo(end)) {
+                    sw.spawnParticles(ParticleTypes.SOUL, out.x, out.y, out.z, 1, 0.05, 0.05, 0.05, 0.01);
+                    bhr = cast(sw, p, out, end);
+                }
+            }
             double maxDistSq = bhr.getType() == HitResult.Type.MISS ? gun.range * (double) gun.range
                     : eye.squaredDistanceTo(bhr.getPos());
             Box box = p.getBoundingBox().stretch(dir.multiply(gun.range)).expand(1.0);
@@ -156,6 +163,20 @@ public class GunItem extends Item {
         sw.playSound(null, p.getX(), p.getY(), p.getZ(), ModGuns.fireSound(gun), SoundCategory.PLAYERS, 1.2f, 1.0f);
         ServerPlayNetworking.send(p, new GunNetworking.RecoilPayload(gun.recoilAngle * 0.5f));
         p.sendMessage(ammoText(stack), true);
+    }
+
+    private static BlockHitResult cast(ServerWorld sw, ServerPlayerEntity p, Vec3d from, Vec3d to) {
+        return sw.raycast(new RaycastContext(from, to, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, p));
+    }
+
+    /** Точка, де куля виходить із клітинки блока, в який влучила. */
+    private static Vec3d exit(BlockHitResult hit, Vec3d dir) {
+        Vec3d v = hit.getPos();
+        for (int i = 0; i < 80; i++) {
+            v = v.add(dir.multiply(0.025));
+            if (i > 0 && !BlockPos.ofFloored(v).equals(hit.getBlockPos())) return v;
+        }
+        return v;
     }
 
     /** Розкид з Just Enough Guns: рівномірно в конусі з повним кутом gun.spread градусів. */
@@ -246,6 +267,7 @@ public class GunItem extends Item {
         tooltip.add(Text.translatable("tooltip.supernatural.gun.ammo", getAmmo(stack), gun.capacity));
         tooltip.add(Text.translatable("tooltip.supernatural.gun.uses", Text.translatable("item.supernatural." + gun.ammoId(isSalt(stack)))));
         if (isSalt(stack)) tooltip.add(Text.translatable("tooltip.supernatural.gun.salt_power", String.valueOf(gun.saltPower)));
+        if (gun.piercesBlock()) tooltip.add(Text.translatable("tooltip.supernatural.gun.pierce"));
         tooltip.add(Text.translatable("tooltip.supernatural.gun.controls"));
     }
 }

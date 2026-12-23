@@ -25,6 +25,7 @@ public class GhostModel extends EntityModel<GhostEntity> {
     private final ModelPart[] parts;
     private float delta;
     private float alpha = 1;
+    private float charred; // 0–1: наскільки обвуглилось тіло, поки горить
 
     public GhostModel(GhostType type) {
         this.type = type;
@@ -51,14 +52,21 @@ public class GhostModel extends EntityModel<GhostEntity> {
         ModelPartBuilder skull = ModelPartBuilder.create()
                 .uv(80, 0).cuboid(-9, -19, -8.5f, 18, 18, 17)
                 .uv(0, 0).cuboid(-10, -20, -10, 20, 20, 20, new Dilation(0.25f));
-        if (type == GhostType.ANCIENT) { // морда черепа й роги
-            skull.uv(186, 40).cuboid(-4, -7, -14, 8, 11, 5);
+        if (type == GhostType.ANCIENT) { // роги
             for (float z : new float[]{-1, 0}) {
                 skull.uv(186, 56).cuboid(-18, -30, z, 16, 12, 0);
                 skull.uv(218, 56).cuboid(2, -30, z, 16, 12, 0);
             }
         }
-        torso.addChild("head", skull, ModelTransform.pivot(0, -22, 0));
+        ModelPartData head = torso.addChild("head", skull, ModelTransform.pivot(0, -22, 0));
+        if (type == GhostType.ANCIENT) { // морда оленячого черепа: звужується вперед, щелепа окремо
+            head.addChild("snout", ModelPartBuilder.create()
+                    .uv(0, 98).cuboid(-4, 0, -4, 8, 5, 4)
+                    .uv(26, 98).cuboid(-3, 0.5f, -6, 6, 4, 2)
+                    .uv(44, 98).cuboid(-2, 1, -8, 4, 3, 2), ModelTransform.of(0, -8.5f, -8.5f, 0.1f, 0, 0));
+            head.addChild("jaw", ModelPartBuilder.create()
+                    .uv(58, 98).cuboid(-2, 0, -6, 4, 1, 6), ModelTransform.of(0, -3.2f, -8.5f, 0.24f, 0, 0));
+        }
 
         arm(torso, "arm_r", -1, 0, 28, 170);
         arm(torso, "arm_l", 1, 56, 84, 178);
@@ -156,7 +164,9 @@ public class GhostModel extends EntityModel<GhostEntity> {
             alpha *= tp;
         }
         if (a.state() == State.APPEAR) rise(a.progress(GhostAnim.APPEAR_TICKS, delta));
+        charred = 0;
         if (a.state() == State.DYING) {
+            charred = smooth(a.progress(GhostAnim.DYING_TICKS, delta) / 0.18f);
             float p = a.progress(GhostAnim.DYING_TICKS, delta);
             if (type == GhostType.PEACEFUL) ascend(p); else dissolve(p, t);
         }
@@ -275,12 +285,60 @@ public class GhostModel extends EntityModel<GhostEntity> {
     @Override
     public void render(MatrixStack matrices, VertexConsumer vertices, int light, int overlay, int color) {
         int a = Math.round((color >>> 24) * alpha);
-        root.render(matrices, vertices, light, overlay, a << 24 | color & 0xFFFFFF);
+        float k = 1 - 0.68f * charred;
+        int r = Math.round((color >> 16 & 255) * k), g = Math.round((color >> 8 & 255) * k * k), b = Math.round((color & 255) * k * k);
+        root.render(matrices, vertices, light, overlay, a << 24 | r << 16 | g << 8 | b);
     }
 
     /** Шар світіння складається з кольором під ним, тому прозорість тут — це яскравість. */
     public void renderGlow(MatrixStack matrices, VertexConsumer vertices, int overlay, float power) {
         int c = Math.round(255 * clamp(alpha * power, 0, 1));
         root.render(matrices, vertices, 0xF000F0, overlay, 0xFF000000 | c << 16 | c << 8 | c);
+    }
+
+    public static final int FIRE_FRAMES = 8;
+
+    /** Полум'я на тілі: кадри лежать у текстурі один під одним. */
+    public void renderFire(MatrixStack matrices, VertexConsumer vertices, int overlay, float power, int frame) {
+        renderGlow(matrices, new Frame(vertices, frame, FIRE_FRAMES), overlay, power);
+    }
+
+    /** Переносить координати текстури на потрібний кадр. */
+    private record Frame(VertexConsumer to, int frame, int frames) implements VertexConsumer {
+        @Override
+        public VertexConsumer vertex(float x, float y, float z) {
+            to.vertex(x, y, z);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer color(int red, int green, int blue, int alpha) {
+            to.color(red, green, blue, alpha);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer texture(float u, float v) {
+            to.texture(u, (v + frame) / frames);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer overlay(int u, int v) {
+            to.overlay(u, v);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer light(int u, int v) {
+            to.light(u, v);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer normal(float x, float y, float z) {
+            to.normal(x, y, z);
+            return this;
+        }
     }
 }
