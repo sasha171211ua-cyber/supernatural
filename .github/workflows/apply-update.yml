@@ -1,0 +1,21 @@
+name: apply-update
+on:
+  push:
+    branches: [jeg-crafting]
+    paths: ["update-11.zip"]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          unzip -o update-11.zip
+          rm update-11.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Update 11: Colt, cemeteries, abandoned houses, village graves"
+          git push
